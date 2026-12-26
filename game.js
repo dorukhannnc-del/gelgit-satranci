@@ -59,13 +59,9 @@ const FX = {
   clash: () => { clang(0.16, 1); noise(0.06, 6000, 3500, 0.35, 'highpass'); },
   hit: () => { tone('sine', 110, 30, 0.4, 0.7); noise(0.16, 1500, 200, 0.45, 'lowpass'); clang(0.08, 0.72); },
   snort: () => { noise(0.3, 420, 180, 0.4, 'bandpass'); noise(0.25, 500, 200, 0.3, 'bandpass', 0.32); },
-  jet: s => { noise(1.15, s === 'w' ? 380 : 2600, s === 'w' ? 900 : 5200, 0.45, s === 'w' ? 'lowpass' : 'bandpass'); tone('sine', 70, 45, 1.0, 0.25); },
   land: () => { tone('sine', 110, 38, 0.3, 0.4); noise(0.16, 500, 120, 0.12, 'lowpass'); },
-  charge: s => { noise(0.45, s === 'w' ? 200 : 1500, s === 'w' ? 1100 : 5200, 0.13); tone('triangle', s === 'w' ? 110 : 520, s === 'w' ? 330 : 1500, 0.43, 0.07); },
-  cast: s => { noise(0.3, s === 'w' ? 2200 : 6500, s === 'w' ? 300 : 1800, 0.28); tone('sawtooth', s === 'w' ? 420 : 1300, s === 'w' ? 90 : 420, 0.22, 0.06); },
-  burn: () => { tone('sine', 130, 32, 0.6, 0.5); noise(0.7, 1400, 160, 0.35, 'lowpass'); for (let i = 0; i < 7; i++) noise(0.03, 3200, 2000, 0.16, 'bandpass', 0.1 + Math.random() * 0.5); },
-  freeze: () => { noise(0.38, 2500, 7500, 0.16); tone('sine', 900, 2100, 0.36, 0.07); },
-  shatter: () => { tone('sine', 150, 40, 0.35, 0.4); noise(0.3, 7000, 2600, 0.32, 'highpass'); for (let i = 0; i < 9; i++) { const f = 1600 + Math.random() * 3200; tone('sine', f, f * 0.96, 0.28, 0.05, i * 0.035); } },
+  chip: () => { if (Math.random() < 0.6) noise(0.05 + Math.random() * 0.05, 1400 + Math.random() * 1600, 500, 0.09, 'bandpass'); },
+  crumble: () => { tone('sine', 90, 26, 0.7, 0.6); noise(0.9, 900, 120, 0.5, 'lowpass'); for (let i = 0; i < 16; i++) noise(0.05 + Math.random() * 0.08, 700 + Math.random() * 2200, 300, 0.22, 'bandpass', 0.05 + Math.random() * 1.1); },
   rise: () => [392, 523, 659, 784].forEach((f, i) => tone('triangle', f, f * 1.01, 0.4, 0.1, i * 0.07)),
 };
 S.view({ cine: store.get('cine') !== false });
@@ -352,7 +348,7 @@ function online(code = '') {
 }
 function help() {
   const d = el('dl');
-  [['Piyon', 'Mızraklı muhafız ya da kalkanlı asker'], ['Kale', 'Zırhlı şövalye, iki elle kılıç kullanır'], ['At', 'Atlı şövalye, mızrakla hücum eder'], ['Fil', 'Asasından alev ya da ayaz püskürten büyücü'], ['Vezir', 'Asasıyla büyü savuran kraliçe'], ['Şah', 'Taçlı ve pelerinli hükümdar']].forEach(([a, b]) => d.append(el('dt', { textContent: a }), el('dd', { textContent: b })));
+  [['Piyon', 'Mızraklı muhafız ya da kalkanlı asker'], ['Kale', 'Zırhlı şövalye, iki elle kılıç kullanır'], ['At', 'Atlı şövalye, mızrakla hücum eder'], ['Fil', 'Savaş baltasıyla biçen keşiş'], ['Vezir', 'Art arda kılıç savuran kraliçe'], ['Şah', 'Taçlı ve pelerinli hükümdar']].forEach(([a, b]) => d.append(el('dt', { textContent: a }), el('dd', { textContent: b })));
   sheet(title('Taşlar ve ipuçları'), d, text('Taşa dokun, sonra ışıklı kareye dokun. Alt köşedeki düğme görünümü değiştirir. Dövüş uzun gelirse ekrana dokun, hızlanır. Savaş kamerasını oyun menüsünden kapatabilirsin. Tek parmakla sürükleyerek tahtayı çevir, iki parmakla yakınlaştır.'), text('iPhone ve iPad\'de ana ekrana eklemek için Safari\'de Paylaş, ardından Ana Ekrana Ekle.', 'soft'), btn('Kapat', shut, 'main'));
 }
 $('goHelp').onclick = help;
