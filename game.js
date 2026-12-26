@@ -1,7 +1,7 @@
 import * as S from './scene.js';
 import { openRoom, newCode, cleanCode } from './net.js';
 const E = window.Engine, $ = id => document.getElementById(id);
-const TEAM = { w: 'Mercan', b: 'Derinlik' };
+const TEAM = { w: 'Kor', b: 'Ayaz' };
 const WHY = { mat: 'Şah mat', pat: 'Pat', yetersiz: 'Yetersiz taş', elli: '50 hamle kuralı', tekrar: 'Üç kez aynı konum', terk: 'Terk', anlasma: 'Anlaşma' };
 const store = {
   get(k) { try { return JSON.parse(localStorage.getItem('gelgit-' + k)); } catch { return null; } },
@@ -22,7 +22,7 @@ function sound(kind) {
     audio = audio || new (window.AudioContext || window.webkitAudioContext)();
     if (audio.state !== 'running') audio.resume();
     const t = audio.currentTime;
-    const notes = { move: [[392, 0]], take: [[330, 0], [220, 0.08], [147, 0.16]], check: [[587, 0], [740, 0.1]], end: [[294, 0], [370, 0.15], [440, 0.3], [587, 0.45]] }[kind];
+    const notes = { move: [[392, 0]], check: [[587, 0], [740, 0.1]], end: [[294, 0], [370, 0.15], [440, 0.3], [587, 0.45]] }[kind];
     for (const [f, d] of notes) {
       const o = audio.createOscillator(), g = audio.createGain();
       o.type = 'sine'; o.frequency.setValueAtTime(f * 1.04, t + d); o.frequency.exponentialRampToValueAtTime(f, t + d + 0.1);
@@ -31,6 +31,33 @@ function sound(kind) {
     }
   } catch { /* ses yoksa sessiz oyna */ }
 }
+
+// Büyü sesleri: süzülmüş gürültü ve kayan tonlar
+let hiss = null;
+function noise(len, from, to, vol, type = 'bandpass', delay = 0) {
+  const t = audio.currentTime + delay;
+  if (!hiss) { hiss = audio.createBuffer(1, audio.sampleRate, audio.sampleRate); const d = hiss.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+  const s = audio.createBufferSource(), f = audio.createBiquadFilter(), g = audio.createGain();
+  s.buffer = hiss; s.loop = true; f.type = type; f.Q.value = type === 'bandpass' ? 1.4 : 0.7; f.frequency.setValueAtTime(from, t); f.frequency.exponentialRampToValueAtTime(to, t + len);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + Math.min(0.03, len / 3)); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+  s.connect(f).connect(g).connect(audio.destination); s.start(t); s.stop(t + len + 0.02);
+}
+function tone(type, from, to, len, vol, delay = 0) {
+  const t = audio.currentTime + delay, o = audio.createOscillator(), g = audio.createGain();
+  o.type = type; o.frequency.setValueAtTime(from, t); o.frequency.exponentialRampToValueAtTime(to, t + len);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + len); o.connect(g).connect(audio.destination); o.start(t); o.stop(t + len);
+}
+const FX = {
+  step: () => tone('sine', 120, 60, 0.09, 0.16),
+  land: () => { tone('sine', 110, 38, 0.3, 0.4); noise(0.16, 500, 120, 0.12, 'lowpass'); },
+  charge: s => { noise(0.45, s === 'w' ? 200 : 1500, s === 'w' ? 1100 : 5200, 0.13); tone('triangle', s === 'w' ? 110 : 520, s === 'w' ? 330 : 1500, 0.43, 0.07); },
+  cast: s => { noise(0.3, s === 'w' ? 2200 : 6500, s === 'w' ? 300 : 1800, 0.28); tone('sawtooth', s === 'w' ? 420 : 1300, s === 'w' ? 90 : 420, 0.22, 0.06); },
+  burn: () => { tone('sine', 130, 32, 0.6, 0.5); noise(0.7, 1400, 160, 0.35, 'lowpass'); for (let i = 0; i < 7; i++) noise(0.03, 3200, 2000, 0.16, 'bandpass', 0.1 + Math.random() * 0.5); },
+  freeze: () => { noise(0.38, 2500, 7500, 0.16); tone('sine', 900, 2100, 0.36, 0.07); },
+  shatter: () => { tone('sine', 150, 40, 0.35, 0.4); noise(0.3, 7000, 2600, 0.32, 'highpass'); for (let i = 0; i < 9; i++) { const f = 1600 + Math.random() * 3200; tone('sine', f, f * 0.96, 0.28, 0.05, i * 0.035); } },
+  rise: () => [392, 523, 659, 784].forEach((f, i) => tone('triangle', f, f * 1.01, 0.4, 0.1, i * 0.07)),
+};
+S.effects((kind, side) => { if (muted || !audio || audio.state !== 'running') return; try { FX[kind](side); } catch { /* ses yoksa sessiz oyna */ } });
 
 // ---- Pencereler ----
 const dlg = $('dlg'), body = $('body');
@@ -48,19 +75,19 @@ function choice(options, value, pick) {
   return row;
 }
 const field = (id, label, value, extra = {}) => { const i = el('input', { id, value, autocomplete: 'off', ...extra }); return [el('label', {}, label, i), i]; };
-const SIDES = [['w', 'Mercan'], ['b', 'Derinlik'], ['?', 'Rastgele']];
+const SIDES = [['w', 'Kor'], ['b', 'Ayaz'], ['?', 'Rastgele']];
 const toss = s => (s === '?' ? (crypto.getRandomValues(new Uint8Array(1))[0] & 1 ? 'w' : 'b') : s);
 const myName = () => String(store.get('name') || '').slice(0, 16);
 
 // ---- Oyun ----
 function begin(o) {
-  G = { result: null, ready: true, level: 2, foe: '', moves: [], ...o };
+  G = { result: null, ready: true, level: 2, foe: '', moves: [], look: store.get('look') || 0, ...o };
   G.states = E.replay(G.moves) || (G.moves = [], [E.initial()]);
   if (!G.result) G.result = E.result(G.states);
   picked = -1; offered = false; job++;
   $('menu').hidden = true; $('game').hidden = false;
   S.setBoard(now().b);
-  S.view({ menu: false, side: (G.mode === 'local' ? now().t : G.me) === 'b' ? 1 : 0 });
+  S.view({ menu: false, look: G.look, side: (G.mode === 'local' ? now().t : G.me) === 'b' ? 1 : 0 });
   paintUi(); save(); reply();
 }
 function save() {
@@ -68,15 +95,15 @@ function save() {
   store.set('save', { at: Date.now(), mode: G.mode, me: G.me, level: G.level, moves: G.moves, result: G.result, id: G.id, code: G.code, host: G.host, guest: G.guest, foe: G.foe });
 }
 function advance(m, done) {
-  const before = now(), after = E.play(before, m), took = before.b[m.t] !== '.' || m.ep;
+  const before = now(), after = E.play(before, m);
   G.moves.push(E.uci(m)); G.states.push(after);
   G.result = G.result || E.result(G.states);
   picked = -1; S.setMarks([]);
   const game = G;
   S.animate(m, before, after, () => {
     if (game !== G) return;
-    sound(G.result ? 'end' : E.inCheck(after) ? 'check' : took ? 'take' : 'move');
-    if (G.mode === 'local' && !G.result) S.view({ side: after.t === 'b' ? 1 : 0, flat: G.flat });
+    sound(G.result ? 'end' : E.inCheck(after) ? 'check' : 'move');
+    if (G.mode === 'local' && !G.result) S.view({ side: after.t === 'b' ? 1 : 0, look: G.look || 0 });
     paintUi(); done && done();
     if (G.result) finish();
   });
@@ -102,7 +129,7 @@ function finish() {
   setTimeout(() => {
     if (G !== game || !G.result) return;
     sheet(title(head), text((WHY[r.why] || '') + '. ' + Math.ceil(G.moves.length / 2) + ' hamle sürdü.', 'soft'), btn('Yeniden oyna', rematch, 'main'), btn('Tahtaya bak', shut), btn('Ana menü', leave));
-  }, 1300);
+  }, 1500);
 }
 function rematch() {
   shut();
@@ -112,7 +139,7 @@ function rematch() {
 function end(result) { if (G.result) return; G.result = result; S.setMarks([]); picked = -1; job++; save(); paintUi(); sound('end'); finish(); }
 function leave() {
   shut(); if (room) room.close(); room = null; G = null; job++;
-  $('game').hidden = true; $('menu').hidden = false; S.setMarks([]); S.setBoard(E.initial().b); S.view({ menu: true, flat: false, side: 0 });
+  $('game').hidden = true; $('menu').hidden = false; S.setMarks([]); S.setBoard(E.initial().b); S.view({ menu: true, look: 0, side: 0 });
   if (location.search) history.replaceState(null, '', location.pathname);
   menu();
 }
@@ -163,16 +190,16 @@ function paintUi() {
   if (!t && G.mode !== 'local' && now().t !== G.me) t = G.mode === 'ai' ? 'Bilgisayar düşünüyor…' : 'Rakibin sırası';
   $('status').textContent = t || '';
   $('undo').hidden = G.mode === 'online'; $('undo').disabled = G.moves.length < (G.mode === 'ai' && G.me === 'b' ? 2 : 1);
-  $('mute').textContent = muted ? 'Ses kapalı' : 'Ses açık'; $('flat').textContent = G.flat ? '3D bak' : 'Üstten';
+  $('mute').textContent = muted ? 'Ses kapalı' : 'Ses açık'; $('flat').textContent = ['Taş gözü', 'Üstten', 'Genel'][G.look || 0];
   if (!S.isBusy()) marks();
 }
 $('mute').onclick = () => { muted = !muted; store.set('mute', muted); paintUi(); if (!muted) sound('move'); };
-$('flat').onclick = () => { G.flat = !G.flat; S.view({ flat: G.flat }); paintUi(); };
+$('flat').onclick = () => { G.look = ((G.look || 0) + 1) % 3; S.view({ look: G.look }); store.set('look', G.look); paintUi(); };
 $('undo').onclick = () => {
   if (S.isBusy() || !G.moves.length) return;
   let n = 1; if (G.mode === 'ai' && now().t === G.me) n = 2;
-  const { mode, me, level, flat } = G;
-  begin({ mode, me, level, flat, moves: G.moves.slice(0, -n) }); S.view({ flat: !!flat });
+  const { mode, me, level } = G;
+  begin({ mode, me, level, moves: G.moves.slice(0, -n) });
 };
 $('more').onclick = () => {
   const list = el('p', { id: 'moves' });
@@ -242,7 +269,7 @@ function invite() {
 }
 async function share() {
   try {
-    if (navigator.share) return await navigator.share({ title: 'Gelgit Satrancı', text: 'Benimle Gelgit Satrancı oyna!', url: link });
+    if (navigator.share) return await navigator.share({ title: 'Kor ve Ayaz', text: 'Benimle Kor ve Ayaz oyna!', url: link });
     await navigator.clipboard.writeText(link); say('Link kopyalandı.');
   } catch (e) { if (e.name !== 'AbortError') say(link); }
   function say(t) { let p = $('shared'); if (!p) { p = text('', 'soft'); p.id = 'shared'; p.style.cssText = 'overflow-wrap:anywhere;user-select:text;-webkit-user-select:text'; body.append(p); } p.textContent = t; }
@@ -293,7 +320,7 @@ function menu() {
 $('goLocal').onclick = () => { sound('move'); begin({ mode: 'local', me: 'w' }); };
 $('goAi').onclick = () => {
   let level = store.get('level') || 2, side = 'w';
-  sheet(title('Bilgisayara karşı'), text('Zorluk', 'soft'), choice([[1, 'Çırak'], [2, 'Usta'], [3, 'Kâhin']], level, v => { level = v; }), text('Tarafın (Mercan başlar)', 'soft'), choice(SIDES, side, v => { side = v; }),
+  sheet(title('Bilgisayara karşı'), text('Zorluk', 'soft'), choice([[1, 'Çırak'], [2, 'Usta'], [3, 'Kâhin']], level, v => { level = v; }), text('Tarafın (Kor başlar)', 'soft'), choice(SIDES, side, v => { side = v; }),
     btn('Başla', () => { store.set('level', level); shut(); sound('move'); begin({ mode: 'ai', me: toss(side), level }); }, 'main'), btn('Vazgeç', shut));
 };
 $('goOnline').onclick = () => online();
@@ -304,13 +331,13 @@ function online(code = '') {
   const warn = text('', 'soft'); warn.setAttribute('role', 'alert');
   const join = () => { const c = cleanCode(input.value); if (c.length !== 6) { warn.textContent = 'Oda kodu 6 karakter olmalı.'; return; } keep(); joinRoom(c); };
   const joinBtn = btn('Odaya katıl', join, code ? 'main' : '');
-  const make = [text('Tarafın (Mercan başlar)', 'soft'), choice(SIDES, side, v => { side = v; }), btn('Oda kur', () => { keep(); hostRoom({ code: newCode(), me: toss(side), id: uid() }); }, 'main')];
+  const make = [text('Tarafın (Kor başlar)', 'soft'), choice(SIDES, side, v => { side = v; }), btn('Oda kur', () => { keep(); hostRoom({ code: newCode(), me: toss(side), id: uid() }); }, 'main')];
   sheet(title(code ? 'Oyuna davet edildin' : 'Online oyna'), nameBox, ...(code ? [codeBox, joinBtn] : [...make, codeBox, joinBtn]), warn, btn('Vazgeç', shut));
 }
 function help() {
   const d = el('dl');
-  [['Piyon', 'Damla'], ['Kale', 'Deniz feneri'], ['At', 'Denizatı'], ['Fil', 'Denizanası'], ['Vezir', 'Hilal ve inci'], ['Şah', 'Üç dişli mızrak']].forEach(([a, b]) => d.append(el('dt', { textContent: a }), el('dd', { textContent: b })));
-  sheet(title('Taşlar ve ipuçları'), d, text('Taşa dokun, sonra ışıklı kareye dokun. Tek parmakla sürükleyerek tahtayı çevir, iki parmakla yakınlaştır.'), text('iPhone ve iPad\'de ana ekrana eklemek için Safari\'de Paylaş, ardından Ana Ekrana Ekle.', 'soft'), btn('Kapat', shut, 'main'));
+  [['Piyon', 'Çırak, küçük kukuletalı'], ['Kale', 'Köklü büyücü kulesi'], ['At', 'Kıvrık boynuzlu koç'], ['Fil', 'Sırtında iksir taşıyan simyacı'], ['Vezir', 'Geniş şapkalı cadı'], ['Şah', 'Taçlı başbüyücü']].forEach(([a, b]) => d.append(el('dt', { textContent: a }), el('dd', { textContent: b })));
+  sheet(title('Taşlar ve ipuçları'), d, text('Taşa dokun, sonra ışıklı kareye dokun. Alt köşedeki düğme görünümü değiştirir: Taş gözünde savaşı yakından izlersin. Tek parmakla sürükleyerek tahtayı çevir, iki parmakla yakınlaştır.'), text('iPhone ve iPad\'de ana ekrana eklemek için Safari\'de Paylaş, ardından Ana Ekrana Ekle.', 'soft'), btn('Kapat', shut, 'main'));
 }
 $('goHelp').onclick = help;
 
