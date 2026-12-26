@@ -7,7 +7,7 @@
 <meta name="description" content="Taşların büyüyle savaştığı 3D satranç. Linki gönder, arkadaşınla oyna.">
 <meta property="og:title" content="Kor ve Ayaz">
 <meta property="og:description" content="Taşların büyüyle savaştığı 3D satranç.">
-<meta name="theme-color" content="#16241a">
+<meta name="theme-color" content="#0a1418">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -18,10 +18,10 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@500;700&family=Almendra:wght@700&display=swap">
 <style>
-:root{color-scheme:dark;--ink:#f8edd0;--soft:#c9cfa6;--panel:#2a3d2a;--line:#6d7d4d;--coral:#f0913a;--deep:#17261b}
+:root{color-scheme:dark;--ink:#f8edd0;--soft:#b7c8cf;--panel:#1c2c36;--line:#4d6672;--coral:#f0913a;--deep:#0e1a22}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
-html,body{margin:0;height:100%;overflow:hidden;background:#16241a;color:var(--ink);font:500 16px/1.45 "Nunito Sans",system-ui,sans-serif;-webkit-user-select:none;user-select:none;overscroll-behavior:none}
+html,body{margin:0;height:100%;overflow:hidden;background:#0a1418;color:var(--ink);font:500 16px/1.45 "Nunito Sans",system-ui,sans-serif;-webkit-user-select:none;user-select:none;overscroll-behavior:none}
 h1,h2{font:700 34px/1.05 "Almendra",Georgia,serif;margin:0}
 p{margin:0}
 #view{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
@@ -34,7 +34,7 @@ input{font:500 17px/1.2 inherit;font-family:inherit;width:100%;min-height:48px;p
 label{display:grid;gap:6px;color:var(--soft)}
 #menu{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:space-between;align-items:center;padding:calc(env(safe-area-inset-top) + 28px) 20px calc(env(safe-area-inset-bottom) + 20px);pointer-events:none}
 #menu>*{pointer-events:auto;width:100%;max-width:400px}
-#menu header{text-align:center;text-shadow:0 2px 14px #0c1710}
+#menu header{text-align:center;text-shadow:0 2px 14px #04090c}
 #menu h1{font-size:clamp(38px,11vw,60px)}
 #menu header p{margin-top:8px;font-size:17px}
 #menu nav{display:grid;gap:10px}
@@ -42,21 +42,21 @@ label{display:grid;gap:6px;color:var(--soft)}
 .bar>*{pointer-events:auto}
 #top{top:env(safe-area-inset-top)}
 #bottom{bottom:env(safe-area-inset-bottom)}
-.who{background:#1b2b1ee6;border:1px solid var(--line);border-radius:14px;padding:7px 13px;min-height:50px;flex:0 1 auto;overflow:hidden}
+.who{background:#101e27e6;border:1px solid var(--line);border-radius:14px;padding:7px 13px;min-height:50px;flex:0 1 auto;overflow:hidden}
 .who b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .who.turn{border-color:var(--coral);box-shadow:0 0 0 1px var(--coral)}
 .who span{font-size:15px;color:var(--soft);display:block;min-height:20px;line-height:20px}
 .tools{display:flex;gap:8px;flex:none}
 .tools button{padding:8px 13px;font-size:15px}
-#status{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 72px);background:#1b2b1eee;border-radius:20px;padding:7px 16px;text-align:center;max-width:92vw;pointer-events:none}
+#status{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 72px);background:#101e27ee;border-radius:20px;padding:7px 16px;text-align:center;max-width:92vw;pointer-events:none}
 #status:empty{display:none}
 dialog{border:1px solid var(--line);border-radius:20px;background:var(--panel);color:var(--ink);padding:22px;width:min(420px,calc(100vw - 28px));max-height:calc(100dvh - 40px);overflow:auto}
-dialog::backdrop{background:#0a140ca8}
+dialog::backdrop{background:#04090cb0}
 dialog form,dialog section{display:grid;gap:14px}
 dialog button:not(.main){background:var(--deep)}
 .row{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}
 .row button{padding:10px 6px}
-.row button[aria-pressed=true]{background:var(--ink);color:#16241a;border-color:var(--ink)}
+.row button[aria-pressed=true]{background:var(--ink);color:#0a1418;border-color:var(--ink)}
 .code{font:700 44px/1 "Almendra",Georgia,serif;text-align:center;letter-spacing:.12em;-webkit-user-select:text;user-select:text}
 .soft{color:var(--soft)}
 dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 14px;margin:0}dt{font-weight:700}dd{margin:0;color:var(--soft)}

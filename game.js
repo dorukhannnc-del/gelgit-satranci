@@ -48,6 +48,8 @@ function tone(type, from, to, len, vol, delay = 0) {
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + len); o.connect(g).connect(audio.destination); o.start(t); o.stop(t + len);
 }
 const FX = {
+  boom: () => { tone('sine', 95, 24, 1.1, 0.75); noise(0.9, 420, 60, 0.5, 'lowpass'); },
+  quake: () => { noise(0.7, 180, 70, 0.55, 'lowpass'); tone('triangle', 60, 34, 0.6, 0.4); },
   step: () => tone('sine', 120, 60, 0.09, 0.16),
   land: () => { tone('sine', 110, 38, 0.3, 0.4); noise(0.16, 500, 120, 0.12, 'lowpass'); },
   charge: s => { noise(0.45, s === 'w' ? 200 : 1500, s === 'w' ? 1100 : 5200, 0.13); tone('triangle', s === 'w' ? 110 : 520, s === 'w' ? 330 : 1500, 0.43, 0.07); },
@@ -57,6 +59,7 @@ const FX = {
   shatter: () => { tone('sine', 150, 40, 0.35, 0.4); noise(0.3, 7000, 2600, 0.32, 'highpass'); for (let i = 0; i < 9; i++) { const f = 1600 + Math.random() * 3200; tone('sine', f, f * 0.96, 0.28, 0.05, i * 0.035); } },
   rise: () => [392, 523, 659, 784].forEach((f, i) => tone('triangle', f, f * 1.01, 0.4, 0.1, i * 0.07)),
 };
+S.view({ cine: store.get('cine') !== false });
 S.effects((kind, side) => { if (muted || !audio || audio.state !== 'running') return; try { FX[kind](side); } catch { /* ses yoksa sessiz oyna */ } });
 
 // ---- Pencereler ----
@@ -145,10 +148,12 @@ function leave() {
 }
 
 // ---- Dokunma ----
-S.tapped(({ piece, square, near }) => {
+S.tapped(({ pieces, square, near }) => {
   if (!G || S.isBusy() || !myTurn()) return;
   const s = now(), options = picked >= 0 ? E.legal(s).filter(m => m.f === picked) : [];
   const own = q => q >= 0 && E.color(s.b[q]) === s.t, goal = q => options.some(m => m.t === q);
+  const movable = new Set(E.legal(s).map(m => m.f));
+  const piece = pieces.find(goal) ?? pieces.find(q => movable.has(q)) ?? pieces[0] ?? -1; // üst üste görünenlerden oynayabileni seç
   const q = near && goal(square) ? square : goal(piece) ? piece : own(piece) && piece !== picked ? piece : goal(square) ? square : own(square) ? square : piece;
   if (goal(q)) {
     const ms = options.filter(m => m.t === q);
@@ -210,6 +215,8 @@ $('more').onclick = () => {
     kids.push(btn('Oyunu terk et', () => sheet(title('Terk edilsin mi?'), text('Oyunu rakibin kazanır.', 'soft'), btn('Evet, terk et', resign, 'main'), btn('Vazgeç', shut))));
   } else kids.push(btn('Yeniden oyna', rematch, 'main'));
   if (G.mode === 'online' && G.host) kids.push(btn('Davet linkini paylaş', share));
+  const cine = store.get('cine') !== false;
+  kids.push(btn(cine ? 'Savaş kamerası: açık' : 'Savaş kamerası: kapalı', () => { store.set('cine', !cine); S.view({ cine: !cine }); $('more').onclick(); }));
   kids.push(btn('Taşlar ve ipuçları', help), btn('Ana menü', leave), btn('Kapat', shut));
   sheet(...kids);
 };
@@ -337,7 +344,7 @@ function online(code = '') {
 function help() {
   const d = el('dl');
   [['Piyon', 'Çırak, küçük kukuletalı'], ['Kale', 'Köklü büyücü kulesi'], ['At', 'Kıvrık boynuzlu koç'], ['Fil', 'Sırtında iksir taşıyan simyacı'], ['Vezir', 'Geniş şapkalı cadı'], ['Şah', 'Taçlı başbüyücü']].forEach(([a, b]) => d.append(el('dt', { textContent: a }), el('dd', { textContent: b })));
-  sheet(title('Taşlar ve ipuçları'), d, text('Taşa dokun, sonra ışıklı kareye dokun. Alt köşedeki düğme görünümü değiştirir: Taş gözünde savaşı yakından izlersin. Tek parmakla sürükleyerek tahtayı çevir, iki parmakla yakınlaştır.'), text('iPhone ve iPad\'de ana ekrana eklemek için Safari\'de Paylaş, ardından Ana Ekrana Ekle.', 'soft'), btn('Kapat', shut, 'main'));
+  sheet(title('Taşlar ve ipuçları'), d, text('Taşa dokun, sonra ışıklı kareye dokun. Alt köşedeki düğme görünümü değiştirir: Savaş kamerasını oyun menüsünden kapatabilirsin. Tek parmakla sürükleyerek tahtayı çevir, iki parmakla yakınlaştır.'), text('iPhone ve iPad\'de ana ekrana eklemek için Safari\'de Paylaş, ardından Ana Ekrana Ekle.', 'soft'), btn('Kapat', shut, 'main'));
 }
 $('goHelp').onclick = help;
 
