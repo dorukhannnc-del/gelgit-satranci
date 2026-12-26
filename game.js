@@ -352,7 +352,7 @@ function online(code = '') {
 }
 function help() {
   const d = el('dl');
-  [['Piyon', 'Mızraklı ve kalkanlı piyade'], ['Kale', 'Gürzlü muhafız, miğferi burçlu'], ['At', 'Koç binicisi'], ['Fil', 'Asalı savaş büyücüsü'], ['Vezir', 'Yelpaze taçlı kılıç ustası'], ['Şah', 'Demir taçlı, büyük kılıçlı hükümdar']].forEach(([a, b]) => d.append(el('dt', { textContent: a }), el('dd', { textContent: b })));
+  [['Piyon', 'Mızraklı muhafız ya da kalkanlı asker'], ['Kale', 'Zırhlı şövalye, iki elle kılıç kullanır'], ['At', 'Atlı şövalye, mızrakla hücum eder'], ['Fil', 'Asasından alev ya da ayaz püskürten büyücü'], ['Vezir', 'Asasıyla büyü savuran kraliçe'], ['Şah', 'Taçlı ve pelerinli hükümdar']].forEach(([a, b]) => d.append(el('dt', { textContent: a }), el('dd', { textContent: b })));
   sheet(title('Taşlar ve ipuçları'), d, text('Taşa dokun, sonra ışıklı kareye dokun. Alt köşedeki düğme görünümü değiştirir. Dövüş uzun gelirse ekrana dokun, hızlanır. Savaş kamerasını oyun menüsünden kapatabilirsin. Tek parmakla sürükleyerek tahtayı çevir, iki parmakla yakınlaştır.'), text('iPhone ve iPad\'de ana ekrana eklemek için Safari\'de Paylaş, ardından Ana Ekrana Ekle.', 'soft'), btn('Kapat', shut, 'main'));
 }
 $('goHelp').onclick = help;
