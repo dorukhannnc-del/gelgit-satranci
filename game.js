@@ -47,10 +47,19 @@ function tone(type, from, to, len, vol, delay = 0) {
   o.type = type; o.frequency.setValueAtTime(from, t); o.frequency.exponentialRampToValueAtTime(to, t + len);
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + len); o.connect(g).connect(audio.destination); o.start(t); o.stop(t + len);
 }
+// Çelik sesi: uyumsuz tizlerin hızlı sönümü
+function clang(vol, pitch) { const k = pitch * (0.93 + Math.random() * 0.14); [523, 1187, 1873, 2741, 4129, 5303].forEach((f, i) => tone(i ? 'sine' : 'triangle', f * k, f * k * 0.995, 0.75 - i * 0.1, vol / (1 + i * 0.5))); }
 const FX = {
   boom: () => { tone('sine', 95, 24, 1.1, 0.75); noise(0.9, 420, 60, 0.5, 'lowpass'); },
   quake: () => { noise(0.7, 180, 70, 0.55, 'lowpass'); tone('triangle', 60, 34, 0.6, 0.4); },
-  step: () => tone('sine', 120, 60, 0.09, 0.16),
+  step: () => { noise(0.07, 900, 300, 0.1, 'lowpass'); noise(0.04, 5200, 3000, 0.025); },
+  heavy: () => { tone('sine', 85, 38, 0.16, 0.35); noise(0.1, 600, 160, 0.16, 'lowpass'); },
+  thud: () => { tone('sine', 78, 30, 0.35, 0.55); noise(0.22, 700, 110, 0.3, 'lowpass'); clang(0.05, 0.5); },
+  swing: () => noise(0.24, 700, 2600, 0.2),
+  clash: () => { clang(0.16, 1); noise(0.06, 6000, 3500, 0.35, 'highpass'); },
+  hit: () => { tone('sine', 110, 30, 0.4, 0.7); noise(0.16, 1500, 200, 0.45, 'lowpass'); clang(0.08, 0.72); },
+  snort: () => { noise(0.3, 420, 180, 0.4, 'bandpass'); noise(0.25, 500, 200, 0.3, 'bandpass', 0.32); },
+  jet: s => { noise(1.15, s === 'w' ? 380 : 2600, s === 'w' ? 900 : 5200, 0.45, s === 'w' ? 'lowpass' : 'bandpass'); tone('sine', 70, 45, 1.0, 0.25); },
   land: () => { tone('sine', 110, 38, 0.3, 0.4); noise(0.16, 500, 120, 0.12, 'lowpass'); },
   charge: s => { noise(0.45, s === 'w' ? 200 : 1500, s === 'w' ? 1100 : 5200, 0.13); tone('triangle', s === 'w' ? 110 : 520, s === 'w' ? 330 : 1500, 0.43, 0.07); },
   cast: s => { noise(0.3, s === 'w' ? 2200 : 6500, s === 'w' ? 300 : 1800, 0.28); tone('sawtooth', s === 'w' ? 420 : 1300, s === 'w' ? 90 : 420, 0.22, 0.06); },
@@ -343,8 +352,8 @@ function online(code = '') {
 }
 function help() {
   const d = el('dl');
-  [['Piyon', 'Çırak, küçük kukuletalı'], ['Kale', 'Köklü büyücü kulesi'], ['At', 'Kıvrık boynuzlu koç'], ['Fil', 'Sırtında iksir taşıyan simyacı'], ['Vezir', 'Geniş şapkalı cadı'], ['Şah', 'Taçlı başbüyücü']].forEach(([a, b]) => d.append(el('dt', { textContent: a }), el('dd', { textContent: b })));
-  sheet(title('Taşlar ve ipuçları'), d, text('Taşa dokun, sonra ışıklı kareye dokun. Alt köşedeki düğme görünümü değiştirir: Savaş kamerasını oyun menüsünden kapatabilirsin. Tek parmakla sürükleyerek tahtayı çevir, iki parmakla yakınlaştır.'), text('iPhone ve iPad\'de ana ekrana eklemek için Safari\'de Paylaş, ardından Ana Ekrana Ekle.', 'soft'), btn('Kapat', shut, 'main'));
+  [['Piyon', 'Mızraklı ve kalkanlı piyade'], ['Kale', 'Gürzlü muhafız, miğferi burçlu'], ['At', 'Koç binicisi'], ['Fil', 'Asalı savaş büyücüsü'], ['Vezir', 'Yelpaze taçlı kılıç ustası'], ['Şah', 'Demir taçlı, büyük kılıçlı hükümdar']].forEach(([a, b]) => d.append(el('dt', { textContent: a }), el('dd', { textContent: b })));
+  sheet(title('Taşlar ve ipuçları'), d, text('Taşa dokun, sonra ışıklı kareye dokun. Alt köşedeki düğme görünümü değiştirir. Dövüş uzun gelirse ekrana dokun, hızlanır. Savaş kamerasını oyun menüsünden kapatabilirsin. Tek parmakla sürükleyerek tahtayı çevir, iki parmakla yakınlaştır.'), text('iPhone ve iPad\'de ana ekrana eklemek için Safari\'de Paylaş, ardından Ana Ekrana Ekle.', 'soft'), btn('Kapat', shut, 'main'));
 }
 $('goHelp').onclick = help;
 
