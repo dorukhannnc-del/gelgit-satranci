@@ -18,7 +18,8 @@ const camera = new THREE.PerspectiveCamera(36, 1, 0.3, 200);
 const time = { value: 0 }, TAU = Math.PI * 2;
 
 // ---- Dosyalar: karakterler ve dokular oyundan önce iner ----
-const big = Math.min(screen.width, screen.height) >= 700 ? 2 : 1; // tablet ve bilgisayarda 2048, telefonda 1024 doku
+const touch = matchMedia('(pointer: coarse)').matches; // telefon ve tablet: daha az bellek ve piksel
+const big = touch ? 1 : 2; // bilgisayarda 2048, dokunmatik cihazda 1024 doku
 const KINDS = ['wp', 'wr', 'wn', 'wb', 'wq', 'wk', 'bp', 'br', 'bn', 'bb', 'bq', 'bk'], shared = k => k[1] === 'n' ? 'n' : k;
 const TEX = {}, BIN = {};
 {
@@ -114,7 +115,7 @@ function stone(m, { base = 'diffuseColor.rgb', scale = 1.7, bump = 0.012, wp = -
   };
   m.customProgramCacheKey = () => 'tas' + [base, scale, bump, wp, raw, steel, dust, foot, level].join(); return m;
 }
-const slab = (color, o) => stone(std(color, { roughness: 1, metalness: 0, envMapIntensity: 0.35 }), o);
+const slab = (color, o, more) => stone(new THREE.MeshLambertMaterial({ color, ...more }), o); // yansımasız mat taş: ekranın çoğunu kapladığı için ucuz ışık modeli
 
 // ---- Savaş alanı: yıkık taş avlu ----
 const backdrop = new THREE.Group(); // Bakan oyuncuyla birlikte döner, pencere hep karşıda kalır.
@@ -179,19 +180,20 @@ const flames = [];
     for (let i = 0; i < 4; i++) { const f = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); f.position.set(x + (i % 2 - 0.5) * 0.35, 0.42, z + (i > 1 ? 0.2 : -0.2)); f.center.set(0.5, 0.15); f.userData.p = 0; f.userData.k = i * 1.9 + x; backdrop.add(f); flames.push(f); }
   }
 }
-const mist = [], flies = [];
+const mist = [], flies = [], fly = new THREE.Matrix4(); let swarm;
 {
   const tex = paint(256, 256, g => { for (let i = 0; i < 26; i++) { const x = 60 + rnd() * 136, y = 60 + rnd() * 136, r = 24 + rnd() * 40, k = g.createRadialGradient(x, y, 0, x, y, r); k.addColorStop(0, 'rgba(165,180,190,.13)'); k.addColorStop(1, 'rgba(165,180,190,0)'); g.fillStyle = k; g.fillRect(0, 0, 256, 256); } });
-  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0.22 }), geo = new THREE.PlaneGeometry(14, 14).rotateX(-Math.PI / 2);
-  for (let i = 0; i < 14; i++) { const m = add(geo, mat); m.userData = { a: i * 0.47, r: 10.5 + (i % 4) * 2.6 }; m.position.y = -1.4 + i * 0.04; mist.push(m); }
+  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0.32 }), geo = new THREE.PlaneGeometry(14, 14).rotateX(-Math.PI / 2);
+  for (let i = 0; i < 7; i++) { const m = add(geo, mat); m.userData = { a: i * 0.9, r: 10.5 + (i % 4) * 2.6 }; m.position.y = -1.4 + i * 0.04; mist.push(m); }
   const dot = new THREE.SphereGeometry(0.007, 8, 6), hot = new THREE.MeshBasicMaterial({ color: '#ff9a45' }), cold = new THREE.MeshBasicMaterial({ color: '#6a645c' });
-  for (let i = 0; i < 70; i++) { const m = add(dot, i % 3 ? cold : hot); m.userData = { x: (i * 7.3) % 20 - 10, z: (i * 4.7) % 18 - 9, v: 0.25 + (i % 5) * 0.09, up: i % 2, k: i }; flies.push(m); }
+  swarm = [hot, cold].map(m => { const s = new THREE.InstancedMesh(dot, m, 70); s.count = 0; s.frustumCulled = false; backdrop.add(s); return s; });
+  for (let i = 0; i < 70; i++) { const s = swarm[i % 3 ? 1 : 0]; flies.push({ s, n: s.count++, x: (i * 7.3) % 20 - 10, z: (i * 4.7) % 18 - 9, v: 0.25 + (i % 5) * 0.09, up: i % 2, k: i }); }
 }
 
 // ---- Işık ----
-scene.add(new THREE.HemisphereLight('#8497ad', '#2a221b', 0.55));
+scene.add(new THREE.HemisphereLight('#8497ad', '#2a221b', 0.85));
 const sun = new THREE.DirectionalLight('#cfdcec', 3.2);
-sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+sun.castShadow = true; sun.shadow.mapSize.setScalar(touch ? 1024 : 2048);
 Object.assign(sun.shadow.camera, { left: -7, right: 7, top: 7, bottom: -7, near: 1, far: 30 });
 sun.shadow.normalBias = 0.02;
 scene.add(sun, sun.target);
@@ -218,7 +220,7 @@ const at = (s, y = 0) => V((s & 7) - 3.5, y, 3.5 - (s >> 3));
   });
   const rough = slab('#625d55', { scale: 0.42, bump: 0.02 }), block = (w, h, y) => { const g = new THREE.BoxGeometry(w, h, w, 60, 3, 60), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), Y = p.getY(i), z = p.getZ(i), e = w / 2 - 0.01, k = (Math.abs(x) > e) + (Math.abs(z) > e) + (Math.abs(Y) > h / 2 - 0.01), d = k > 1 ? 0.03 + 0.17 * (Math.abs(Math.sin(Math.round(x * 50) * 12.9898 + Math.round(z * 50) * 78.233) * 43758.5453) % 1) ** 4 : 0; p.setXYZ(i, x - Math.sign(x) * d * (Math.abs(x) > e), Y - d * 0.7 * (Y > h / 2 - 0.01), z - Math.sign(z) * d * (Math.abs(z) > e)); } g.computeVertexNormals(); return g.translate(0, y, 0); };
   add(merge([block(9.9, 0.55, -0.295), block(11.2, 0.55, -0.85), block(12.6, 0.62, -1.42)]), rough, { to: scene, shadow: true, cast: true });
-  add(new THREE.PlaneGeometry(8, 8).rotateX(-Math.PI / 2), stone(std('#fff', { map: tiles, roughness: 1, metalness: 0, envMapIntensity: 0.5 }), { scale: 0.43, bump: 0.018, dust: 0.12, level: true }), { to: scene, shadow: true });
+  add(new THREE.PlaneGeometry(8, 8).rotateX(-Math.PI / 2), slab('#fff', { scale: 0.43, bump: 0.018, dust: 0.12, level: true }, { map: tiles }), { to: scene, shadow: true });
   for (let i = 0; i < 8; i++) for (const side of [0, 1]) for (const file of [0, 1]) {
     const tex = paint(64, 64, g => { g.fillStyle = 'rgba(222,206,178,.8)'; g.font = '700 46px "Nunito Sans",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(file ? 'abcdefgh'[i] : i + 1, 32, 34); });
     const l = add(new THREE.PlaneGeometry(0.4, 0.4).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: tex, transparent: true }), { to: scene });
@@ -374,10 +376,14 @@ function clash(pos, dir, n = 26) { // çelikten sıçrayan kıvılcım
   onFx('clash'); shake = Math.max(shake, 0.07); flash.color.copy(STEEL); flash.position.copy(pos); run(130, u => { flash.intensity = 10 * (1 - u); });
   for (let i = 0; i < n; i++) spark(pos.x, pos.y, pos.z, -dir.x * 1.5 + (Math.random() - 0.5) * 4, Math.random() * 3, -dir.z * 1.5 + (Math.random() - 0.5) * 4, STEEL, 0.18 + Math.random() * 0.3);
 }
-{ // ilk dövüşte takılma olmasın diye dokuları ve gölgelendiricileri önceden hazırla
+{ // ilk dövüşte takılma olmasın diye dokuları, gölgelendiricileri ve gölgeleri bir kez gerçekten çizdir
   for (const t of Object.values(TEX)) renderer.initTexture(t);
-  const all = [...'PRNBQKprnbqk'].map(build), warm = ['w', 'b'].map(q => { const g = new THREE.BufferGeometry(); for (const n of ['position', 'normal', 'raw']) g.setAttribute(n, new THREE.Float32BufferAttribute(9, 3)); const m = new THREE.Mesh(g, RUBBLE[q]); m.receiveShadow = true; scene.add(m); return m; });
-  renderer.compile(scene, camera); all.forEach(free); warm.forEach(m => { scene.remove(m); m.geometry.dispose(); });
+  const all = [...'PRNBQKprnbqk'].map(build), chip = new THREE.BoxGeometry(0.1, 0.1, 0.1); chip.setAttribute('raw', chip.attributes.position);
+  const warm = [RUBBLE.w, RUBBLE.b, IRON, HAFT, ...Object.values(MARK).map(q => q[1])].map(m => new THREE.Mesh(chip, m));
+  warm.push(new THREE.Sprite(new THREE.SpriteMaterial({ map: dustTex, color: '#fff', transparent: true, depthWrite: false }))); // bu malzeme hiç silinmez: toz bulutlarının programı bellekte kalır
+  warm.forEach(m => { m.castShadow = m.receiveShadow = !!m.isMesh; scene.add(m); });
+  renderer.setSize(64, 64, false); camera.position.set(0, 6, 12); camera.lookAt(0, 0, 0); camera.updateMatrixWorld();
+  renderer.shadowMap.needsUpdate = true; renderer.render(scene, camera); all.forEach(free); warm.forEach(m => scene.remove(m)); chip.dispose();
 }
 // Parçalanma: heykel o anki duruşunda taş bloklara ayrılır; bloklar düşer, seker, yuvarlanır
 function tumble(list, ms) { // [mesh, yarıçap, hız, dönme]
@@ -426,7 +432,7 @@ function shatter(v, dir, power = 1) {
   whole.dispose(); free(v); onFx('crumble'); puff(hub, 0.75, side === 'w' ? '#4f4740' : '#bdb8ae', 0.45, 7); puff(hub, 0.8, '#8d8377', 0.05, 6); tumble(list, 3000);
 }
 async function fall(v, side, dir, how) {
-  const ram = v.userData.p.toLowerCase() === 'n', own = v.userData.k[0]; onFx('hit', side); slow = 380; shake = 0.24; chips(v.position.clone().setY(0.95), dir, own, 20, 1.3);
+  const ram = v.userData.p.toLowerCase() === 'n', own = v.userData.k[0]; onFx('hit', side); slow = 200; shake = 0.24; chips(v.position.clone().setY(0.95), dir, own, 20, 1.3);
   if (how) { shatter(v, dir, how); shake = 0.34; await run(850); return; } // ağır darbe: olduğu yerde paramparça
   await pose(v, { chest: [-0.35, 0.25, 0.1], head: [-0.35, 0, 0], aR: [-0.2, 0, -0.7], fR: [-0.4, 0, 0], aL: [-0.2, 0, 0.7], fL: [-0.4, 0, 0], root: [ram ? 0 : -0.08, 0, ram ? 0.12 : 0], shift: [0, -0.05] }, 170, snap);
   if (!ram) { await pose(v, { chest: [0.3, 0, 0], head: [0.5, 0, 0], aR: [0.05, 0, -0.2], fR: [-0.25, 0, 0], aL: [0.05, 0, 0.2], fL: [-0.25, 0, 0], lR: [-0.35, 0, -0.1], sR: [1.75, 0, 0], lL: [-0.35, 0, 0.1], sL: [1.75, 0, 0], shift: [-0.2, 0] }, 300, heavy); onFx('thud'); shake = 0.12; chips(v.position.clone().setY(0.1), dir, own, 8, 0.5); await run(160); }
@@ -508,11 +514,11 @@ export function finale(side) { // yenilen taraf diz çöker
 // ---- Kamera ----
 const cam = { side: 0, theta: 0, turn: 0, pitch: 0.95, zoom: 1, look: 0, menu: true, focus: null, cine: true }, eye = { theta: 0.5, pitch: 0.5, dist: 26, y: 0, x: 0, z: 0 };
 let W = 1, H = 1;
-const sharpest = () => Math.min(devicePixelRatio || 1, 2, Math.sqrt(2.6e6 / (innerWidth * innerHeight))); // bellek sınırı: en çok 2,6 milyon piksel
+const sharpest = () => Math.min(devicePixelRatio || 1, 2, Math.sqrt((touch ? 1.7e6 : 2.6e6) / (innerWidth * innerHeight))); // en çok 1,7 (dokunmatik) ya da 2,6 milyon piksel
 let ratio = sharpest(), load = 0, count = 0;
 export function resize() {
   W = innerWidth; H = innerHeight; ratio = Math.min(ratio, sharpest());
-  renderer.setPixelRatio(ratio); renderer.setSize(W, H, false); composer?.setPixelRatio(ratio); composer?.setSize(W, H);
+  renderer.setPixelRatio(ratio); renderer.setSize(W, H, false);
   camera.aspect = W / H; camera.updateProjectionMatrix();
   if (cam.look !== 2) cam.pitch = defaultPitch();
   wake();
@@ -618,17 +624,6 @@ canvas.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(e.delt
 for (const t of ['gesturestart', 'gesturechange']) document.addEventListener(t, e => e.preventDefault());
 export function screenOf(s, y = 0) { const p = at(s, y).project(camera); return [(p.x + 1) / 2 * W, (1 - p.y) / 2 * H]; }
 
-// ---- Işık parlaması: destekleyen ve yeterince hızlı cihazlarda ----
-let composer = null;
-if (window.WebGL2RenderingContext && !new URLSearchParams(location.search).has('sade')) (async () => {
-  const at = 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/postprocessing/', [a, b, c, d] = await Promise.all(['EffectComposer', 'RenderPass', 'UnrealBloomPass', 'OutputPass'].map(n => import(at + n + '.js')));
-  const x = new a.EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }));
-  const glow = new c.UnrealBloomPass(new THREE.Vector2(256, 256), 0.32, 0.55, 1), pass = glow.materialHighPassFilter; // tek bozuk piksel bulanıklaşıp ekranı karartmasın
-  pass.fragmentShader = pass.fragmentShader.replace(/vec4 texel = [^;]+;/, m => m + ' if (any(isnan(texel)) || any(isinf(texel))) texel = vec4(0.);');
-  x.addPass(new b.RenderPass(scene, camera)); x.addPass(glow); x.addPass(new d.OutputPass());
-  x.setPixelRatio(ratio); x.setSize(W, H); composer = x; wake();
-})().catch(() => {});
-
 // ---- Döngü: hareket yokken 30 kare/sn, pil dostu ----
 let last = performance.now(), awake = 0;
 function wake() { awake = performance.now() + 600; }
@@ -637,7 +632,10 @@ function frame(now) {
   const active = now < awake || tweens.length || dots.live;
   if (now - last < (active ? 12 : 31)) return;
   const gap = now - last, dt = Math.min(0.09, gap / 1000); last = now;
-  if (active && gap < 400) { load += gap; if (++count === 24) { if (load / 24 > 38 && composer) { composer.dispose(); composer = null; } else if (load / 24 > 38 && ratio > 0.8) { ratio = Math.max(0.8, ratio * (load / 24 > 60 ? 0.6 : 0.8)); renderer.setPixelRatio(ratio); renderer.setSize(W, H, false); } load = count = 0; } }
+  if (active && gap < 120) { // 40 kare/sn altına inerse çözünürlüğü azalt; tek tük takılmalar sayılmaz
+    load += gap;
+    if (++count === 20) { const mean = load / 20; load = count = 0; if (mean > 25 && ratio > 0.75) { ratio = Math.max(0.75, ratio * Math.max(0.7, Math.sqrt(20 / mean))); renderer.setPixelRatio(ratio); renderer.setSize(W, H, false); } }
+  }
   renderer.shadowMap.needsUpdate = !!active;
   if (!calm) time.value += dt;
   const real = dt; slow = Math.max(0, slow - real * 1000);
@@ -654,7 +652,8 @@ function frame(now) {
   dotGeo.attributes.position.needsUpdate = dotGeo.attributes.color.needsUpdate = true;
   const t = time.value;
   for (const m of mist) { const { a, r } = m.userData, q = a + t * 0.02; m.position.x = Math.cos(q) * r; m.position.z = Math.sin(q) * r; }
-  for (const m of flies) { const { x, z, v, up, k } = m.userData, q = (t * v + k * 0.37) % 7; m.position.set(x + Math.sin(t * 0.6 + k) * 0.4, up ? q - 1.6 : 5.4 - q, z + Math.cos(t * 0.5 + k) * 0.4); }
+  for (const { s, n, x, z, v, up, k } of flies) { const q = (t * v + k * 0.37) % 7; s.setMatrixAt(n, fly.setPosition(x + Math.sin(t * 0.6 + k) * 0.4, up ? q - 1.6 : 5.4 - q, z + Math.cos(t * 0.5 + k) * 0.4)); }
+  for (const s of swarm) s.instanceMatrix.needsUpdate = true;
   for (const f of flames) { const n = Math.sin(t * 11 + f.userData.k) * 0.5 + Math.sin(t * 17.3 + f.userData.k * 2) * 0.5; f.scale.set(0.75 + n * 0.1, 1.5 + n * 0.3, 1); f.material.rotation = n * 0.08; }
   hearth.intensity = 210 + Math.sin(t * 9) * 12 + Math.sin(t * 14.7) * 10;
   for (const g of men) { // nefes alma ve pelerin
@@ -664,7 +663,7 @@ function frame(now) {
   }
   if (moveCamera(dt)) wake();
   clearShot();
-  composer ? composer.render() : renderer.render(scene, camera);
+  renderer.render(scene, camera);
 }
 renderer.shadowMap.autoUpdate = false;
 addEventListener('resize', resize);
