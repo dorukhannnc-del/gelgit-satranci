@@ -3,6 +3,7 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js';
 import { ConvexGeometry } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/geometries/ConvexGeometry.js';
 
+import { pieceAssets } from './pieces.js';
 const canvas = document.getElementById('view');
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -21,12 +22,13 @@ const time = { value: 0 }, TAU = Math.PI * 2;
 const touch = matchMedia('(pointer: coarse)').matches; // telefon ve tablet: daha az bellek ve piksel
 const big = touch ? 1 : 2; // bilgisayarda 2048, dokunmatik cihazda 1024 doku
 const KINDS = ['wp', 'wr', 'wn', 'wb', 'wq', 'wk', 'bp', 'br', 'bn', 'bb', 'bq', 'bk'], shared = k => k[1] === 'n' ? 'n' : k;
+const file = k => k === 'n' ? pieceAssets.n.model.shape : pieceAssets[k[1]].model[k[0]]; // dosya adları pieces.js tablosundan
 const TEX = {}, BIN = {};
 {
   const jobs = [], bar = document.getElementById('load'), loader = new THREE.TextureLoader(); let ready = 0;
   const tex = (name, file, color, flip) => jobs.push(() => loader.loadAsync('m/' + file + '.jpg').then(t => { t.flipY = !!flip; t.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); TEX[name] = t; }));
-  for (const k of KINDS) tex(k + '_c', k + '_c' + big, true);
-  for (const k of new Set(KINDS.map(shared))) { tex(k + '_n', k + '_n'); jobs.push(() => fetch('m/' + k + '.bin').then(r => { if (!r.ok) throw new Error(k); return r.arrayBuffer(); }).then(b => { BIN[k] = b; })); }
+  for (const k of KINDS) tex(k + '_c', file(k) + '_c' + big, true);
+  for (const k of new Set(KINDS.map(shared))) { tex(k + '_n', file(k) + '_n'); jobs.push(() => fetch('m/' + file(k) + '.bin').then(r => { if (!r.ok) throw new Error(k); return r.arrayBuffer(); }).then(b => { BIN[k] = b; })); }
   tex('sky', 'sky', true, true);
   const step = () => { ready++; if (bar) bar.lastElementChild.textContent = 'Savaşçılar hazırlanıyor %' + Math.round(ready / jobs.length * 100); };
   const load = (job, left = 3) => job().then(step, e => { if (left) return new Promise(r => setTimeout(r, 700)).then(() => load(job, left - 1)); throw e; });
@@ -84,7 +86,7 @@ const ROCK = (() => {
   const t = new THREE.DataTexture(out, n, n, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return { value: t };
 })();
 // base: taşın rengini veren GLSL ifadesi; wp: çelik sayılan silah kemiği; raw: desenin yapıştığı konum
-function stone(m, { base = 'diffuseColor.rgb', scale = 1.7, bump = 0.012, wp = -1, raw = 'position', steel = 0, dust = 0.25, foot = 0, level = false } = {}) {
+function stone(m, { base = 'diffuseColor.rgb', scale = 1.7, bump = 0.012, wp = -1, raw = 'position', steel = 0, dust = 0.25, foot = 0, level = false, rim = '' } = {}) {
   const f = x => Number(x).toFixed(4);
   m.onBeforeCompile = s => {
     s.uniforms.uRock = ROCK;
@@ -112,8 +114,10 @@ function stone(m, { base = 'diffuseColor.rgb', scale = 1.7, bump = 0.012, wp = -
       { vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px); float amp = ${f(bump)} * (1. - steelOn * .8), det = dot(px, r1);
         vec3 g = sign(det) * amp * (dot(slope, dFdx(vRaw)) * r1 + dot(slope, dFdy(vRaw)) * r2), bent = abs(det) * normal - g; float len = length(bent); if (len > 1e-12) normal = bent / len; }
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.2, .185, .16), ${f(dust)} * (1. - steelOn) * smoothstep(.55, 1., inverseTransformDirection(normal, viewMatrix).y) * t2.r);`);
+    if (rim) s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      { float edge = pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 4.); totalEmissiveRadiance += ${rim} * edge * (.35 + .65 * smoothstep(-.3, .8, inverseTransformDirection(normal, viewMatrix).y)) * smoothstep(0., .5, vRaw.y); }`);
   };
-  m.customProgramCacheKey = () => 'tas' + [base, scale, bump, wp, raw, steel, dust, foot, level].join(); return m;
+  m.customProgramCacheKey = () => 'tas' + [base, scale, bump, wp, raw, steel, dust, foot, level, rim].join(); return m;
 }
 const slab = (color, o, more) => stone(new THREE.MeshLambertMaterial({ color, ...more }), o); // yansımasız mat taş: ekranın çoğunu kapladığı için ucuz ışık modeli
 
@@ -180,6 +184,14 @@ const flames = [];
     for (let i = 0; i < 4; i++) { const f = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); f.position.set(x + (i % 2 - 0.5) * 0.35, 0.42, z + (i > 1 ? 0.2 : -0.2)); f.center.set(0.5, 0.15); f.userData.p = 0; f.userData.k = i * 1.9 + x; backdrop.add(f); flames.push(f); }
   }
 }
+const glows = []; // meşalelerin sıcak ışıltısı: ek ışık kaynağı yerine ucuz ışık lekeleri
+{
+  const halo = (w, h, draw) => new THREE.MeshBasicMaterial({ map: paint(w, h, draw), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }), soft = (g, x, y, r, a) => { const k = g.createRadialGradient(x, y, 0, x, y, r); k.addColorStop(0, `rgba(255,138,48,${a})`); k.addColorStop(0.4, `rgba(214,86,24,${a * 0.36})`); k.addColorStop(1, 'rgba(120,40,8,0)'); g.fillStyle = k; g.fillRect(0, 0, 256, 256); };
+  const pool = halo(256, 256, g => soft(g, 128, 128, 128, 0.5)), disc = new THREE.PlaneGeometry(11, 11).rotateX(-Math.PI / 2), air = new THREE.SpriteMaterial({ map: pool.map, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, opacity: 0.55 });
+  for (const [x, z] of [[-9.6, -7.5], [9.6, -7.5], [-10.4, 5], [10.4, 5]]) { add(disc, pool, { at: [x, -1.62, z] }); const s = new THREE.Sprite(air); s.position.set(x, 0.7, z); s.scale.setScalar(6.5); backdrop.add(s); }
+  const rim = halo(256, 256, g => { for (const [x, y] of [[-8, 20], [264, 20], [-20, 200], [276, 200]]) soft(g, x, y, 120, 0.42); }); // tahtanın kenarına vuran pay
+  add(new THREE.PlaneGeometry(9.8, 9.8).rotateX(-Math.PI / 2), rim, { at: [0, 0.012, 0] }).renderOrder = -1; glows.push(pool, air, rim);
+}
 const mist = [], flies = [], fly = new THREE.Matrix4(); let swarm;
 {
   const tex = paint(256, 256, g => { for (let i = 0; i < 26; i++) { const x = 60 + rnd() * 136, y = 60 + rnd() * 136, r = 24 + rnd() * 40, k = g.createRadialGradient(x, y, 0, x, y, r); k.addColorStop(0, 'rgba(165,180,190,.13)'); k.addColorStop(1, 'rgba(165,180,190,0)'); g.fillStyle = k; g.fillRect(0, 0, 256, 256); } });
@@ -206,21 +218,26 @@ const flash = new THREE.PointLight('#fff', 0, 9, 1.6); scene.add(flash);
   scene.environment = new THREE.PMREMGenerator(renderer).fromScene(room, 0.02).texture;
 }
 
-// ---- Tahta: yıpranmış kütük ----
+// ---- Tahta: cilalı koyu mermer ----
 const at = (s, y = 0) => V((s & 7) - 3.5, y, 3.5 - (s >> 3));
 {
   const tiles = paint(2048, 2048, (g, w) => {
     const c = w / 8; g.fillStyle = '#0d0b09'; g.fillRect(0, 0, w, w);
     for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
-      const pale = (x + y) % 2 === 0, v = (pale ? 172 : 50) + rnd() * 16 - 8, X = x * c, Y = y * c; g.fillStyle = `rgb(${v},${v * (pale ? 0.95 : 0.97)},${v * (pale ? 0.86 : 0.98)})`; g.beginPath(); g.roundRect(X + 4, Y + 4, c - 8, c - 8, 6); g.fill();
-      for (let i = 0; i < 5; i++) { const side = Math.floor(rnd() * 4), t = rnd() * c, r = 3 + rnd() * rnd() * 17; g.fillStyle = 'rgba(16,13,10,.85)'; g.beginPath(); for (let a = 0; a < 7; a++) { const k = a / 7 * TAU, q = r * (0.6 + rnd() * 0.7); g.lineTo(X + [t, t, 3, c - 3][side] + Math.cos(k) * q, Y + [3, c - 3, t, t][side] + Math.sin(k) * q); } g.fill(); } // kırık kenarlar
-      if (rnd() < 0.4) { let a = X + rnd() * c, b = Y + 4, d = rnd() - 0.5; g.strokeStyle = 'rgba(12,10,8,.8)'; g.beginPath(); g.moveTo(a, b); while (b < Y + c - 8) { b += 8 + rnd() * 20; d += rnd() * 0.8 - 0.4; a = Math.max(X + 5, Math.min(X + c - 5, a + d * 16)); g.lineWidth = 1 + rnd() * 2; g.lineTo(a, b); } g.stroke(); }
+      const pale = (x + y) % 2 === 0, v = (pale ? 128 : 27) + rnd() * 10 - 5, X = x * c, Y = y * c; g.fillStyle = `rgb(${v},${v * (pale ? 0.97 : 1.04)},${v * (pale ? 0.92 : 1.12)})`; g.beginPath(); g.roundRect(X + 4, Y + 4, c - 8, c - 8, 6); g.fill();
+      g.save(); g.clip(); // mermer: bulutlu zemin ve çatallanan damarlar
+      for (let i = 0; i < 7; i++) { const a = X + rnd() * c, b = Y + rnd() * c, r = 40 + rnd() * 90, q = g.createRadialGradient(a, b, 0, a, b, r), t = pale ? (rnd() < 0.5 ? '66,68,72' : '190,186,176') : (rnd() < 0.5 ? '4,6,9' : '74,82,92'); q.addColorStop(0, `rgba(${t},.3)`); q.addColorStop(1, `rgba(${t},0)`); g.fillStyle = q; g.fillRect(X, Y, c, c); }
+      const lean = rnd() * TAU, vein = (a, b, d, w, n) => { while (n-- > 0) { const A = a + Math.cos(d) * 15, B = b + Math.sin(d) * 15; g.lineWidth = Math.max(0.5, w * (0.5 + rnd())); g.beginPath(); g.moveTo(a, b); g.lineTo(A, B); g.stroke(); a = A; b = B; d += (rnd() - 0.5) * 0.75; if (w > 1 && rnd() < 0.13) vein(a, b, d + (rnd() < 0.5 ? 0.8 : -0.8), w * 0.5, 9); } };
+      g.lineCap = 'round'; for (let i = 0; i < 4; i++) { g.strokeStyle = pale ? `rgba(38,40,46,${0.25 + rnd() * 0.35})` : `rgba(188,194,200,${0.18 + rnd() * 0.34})`; vein(X + c / 2 - Math.cos(lean) * c * 0.75 + (rnd() - 0.5) * c, Y + c / 2 - Math.sin(lean) * c * 0.75 + (rnd() - 0.5) * c, lean + (rnd() - 0.5) * 0.5, 0.8 + rnd() * 2, 26); }
+      g.restore();
+      for (let i = 0; i < 2; i++) { const side = Math.floor(rnd() * 4), t = rnd() * c, r = 3 + rnd() * rnd() * 17; g.fillStyle = 'rgba(16,13,10,.85)'; g.beginPath(); for (let a = 0; a < 7; a++) { const k = a / 7 * TAU, q = r * (0.6 + rnd() * 0.7); g.lineTo(X + [t, t, 3, c - 3][side] + Math.cos(k) * q, Y + [3, c - 3, t, t][side] + Math.sin(k) * q); } g.fill(); } // kırık kenarlar
+      if (rnd() < 0.12) { let a = X + rnd() * c, b = Y + 4, d = rnd() - 0.5; g.strokeStyle = 'rgba(12,10,8,.8)'; g.beginPath(); g.moveTo(a, b); while (b < Y + c - 8) { b += 8 + rnd() * 20; d += rnd() * 0.8 - 0.4; a = Math.max(X + 5, Math.min(X + c - 5, a + d * 16)); g.lineWidth = 1 + rnd() * 2; g.lineTo(a, b); } g.stroke(); }
     }
     for (let i = 0; i < 26; i++) { const x = rnd() * w, y = rnd() * w, r = 60 + rnd() * 260, k = g.createRadialGradient(x, y, 0, x, y, r); k.addColorStop(0, 'rgba(38,28,18,.26)'); k.addColorStop(1, 'rgba(38,28,18,0)'); g.fillStyle = k; g.fillRect(0, 0, w, w); }
   });
-  const rough = slab('#625d55', { scale: 0.42, bump: 0.02 }), block = (w, h, y) => { const g = new THREE.BoxGeometry(w, h, w, 60, 3, 60), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), Y = p.getY(i), z = p.getZ(i), e = w / 2 - 0.01, k = (Math.abs(x) > e) + (Math.abs(z) > e) + (Math.abs(Y) > h / 2 - 0.01), d = k > 1 ? 0.03 + 0.17 * (Math.abs(Math.sin(Math.round(x * 50) * 12.9898 + Math.round(z * 50) * 78.233) * 43758.5453) % 1) ** 4 : 0; p.setXYZ(i, x - Math.sign(x) * d * (Math.abs(x) > e), Y - d * 0.7 * (Y > h / 2 - 0.01), z - Math.sign(z) * d * (Math.abs(z) > e)); } g.computeVertexNormals(); return g.translate(0, y, 0); };
+  const rough = slab('#45444a', { scale: 0.42, bump: 0.02 }), block = (w, h, y) => { const g = new THREE.BoxGeometry(w, h, w, 60, 3, 60), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), Y = p.getY(i), z = p.getZ(i), e = w / 2 - 0.01, k = (Math.abs(x) > e) + (Math.abs(z) > e) + (Math.abs(Y) > h / 2 - 0.01), d = k > 1 ? 0.03 + 0.17 * (Math.abs(Math.sin(Math.round(x * 50) * 12.9898 + Math.round(z * 50) * 78.233) * 43758.5453) % 1) ** 4 : 0; p.setXYZ(i, x - Math.sign(x) * d * (Math.abs(x) > e), Y - d * 0.7 * (Y > h / 2 - 0.01), z - Math.sign(z) * d * (Math.abs(z) > e)); } g.computeVertexNormals(); return g.translate(0, y, 0); };
   add(merge([block(9.9, 0.55, -0.295), block(11.2, 0.55, -0.85), block(12.6, 0.62, -1.42)]), rough, { to: scene, shadow: true, cast: true });
-  add(new THREE.PlaneGeometry(8, 8).rotateX(-Math.PI / 2), slab('#fff', { scale: 0.43, bump: 0.018, dust: 0.12, level: true }, { map: tiles }), { to: scene, shadow: true });
+  add(new THREE.PlaneGeometry(8, 8).rotateX(-Math.PI / 2), stone(new THREE.MeshPhongMaterial({ map: tiles, specular: '#3a3d43', shininess: 60 }), { scale: 0.43, bump: 0.0015, dust: 0.04, level: true }), { to: scene, shadow: true });
   for (let i = 0; i < 8; i++) for (const side of [0, 1]) for (const file of [0, 1]) {
     const tex = paint(64, 64, g => { g.fillStyle = 'rgba(222,206,178,.8)'; g.font = '700 46px "Nunito Sans",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(file ? 'abcdefgh'[i] : i + 1, 32, 34); });
     const l = add(new THREE.PlaneGeometry(0.4, 0.4).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: tex, transparent: true }), { to: scene });
@@ -260,9 +277,10 @@ const RIG = Object.fromEntries(Object.entries(BIN).map(([k, b]) => [k, unpack(b)
 // Kor koyu bazalt, Ayaz soluk mermer; oymalar modelin kendi dokusundan gelir, silahlar çeliktir
 const VEIN = { w: 'vec3(.075,.085,.1)', b: 'vec3(.6,.6,.585)' };
 const carve = k => `${VEIN[k[0]]} * mix(.55, 1.12, smoothstep(.0, ${k === 'bb' ? '.12' : k === 'bq' ? '.25' : '.42'}, lum))`;
+const RIM = { w: 'vec3(1., .46, .16) * .7', b: 'vec3(.5, .72, 1.) * .3' }; // heykellerin kenar ışığı: Kor'da meşale, Ayaz'da ay
 function skin(k) {
   const f = shared(k), m = new THREE.MeshStandardMaterial({ map: TEX[k + '_c'], normalMap: TEX[f + '_n'], roughness: 1, metalness: 0, envMapIntensity: k[0] === 'w' ? 0.75 : 0.5 });
-  m.normalScale.set(1.35, -1.35); return stone(m, { base: carve(k), wp: RIG[f].bones.indexOf('wp'), foot: 0.3 });
+  m.normalScale.set(1.35, -1.35); return stone(m, { base: carve(k), wp: RIG[f].bones.indexOf('wp'), foot: 0.3, rim: RIM[k[0]] });
 }
 const KIT = Object.fromEntries(KINDS.map(k => [k, { ...RIG[shared(k)], mat: skin(k) }]));
 const RUBBLE = Object.fromEntries(['w', 'b'].map(s => [s, stone(new THREE.MeshStandardMaterial({ color: '#777', roughness: 1, envMapIntensity: 0.5, side: THREE.DoubleSide }), { base: VEIN[s] + " * .85", raw: 'raw', bump: 0.016, dust: 0.1 })]));
@@ -371,6 +389,12 @@ function puff(pos, size = 0.6, color = '#a3907a', y = 0.1, n = 1) {
     run(600 + Math.random() * 500, u => { s.scale.setScalar(size * (0.5 + snap(u) * 1.6)); s.material.opacity = 0.55 * (1 - u) ** 1.4; s.position.set(x + Math.cos(a) * d * snap(u), y + u * size * 0.6, z + Math.sin(a) * d * snap(u)); }).then(() => { scene.remove(s); extras.delete(s); s.material.dispose(); });
   }
 }
+function smoke(pos, color, n = 7) { // yıkılan heykelden yükselen duman
+  for (let i = 0; i < n; i++) {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: dustTex, color, transparent: true, depthWrite: false, opacity: 0, rotation: Math.random() * 6 })), x = pos.x + vary(0.22), z = pos.z + vary(0.22), dx = vary(0.35), spin = vary(0.8), from = s.material.rotation, late = i / n * 0.35; scene.add(s); extras.add(s);
+    run(1900 + Math.random() * 900, u => { const k = Math.max(0, (u - late) / (1 - late)); s.scale.setScalar(0.55 + k * 1.7); s.material.opacity = 0.62 * Math.min(1, k * 6) * (1 - k) ** 1.3; s.material.rotation = from + spin * k; s.position.set(x + dx * k, 0.15 + k * 1.9, z); }).then(() => { scene.remove(s); extras.delete(s); s.material.dispose(); });
+  }
+}
 const STEEL = new THREE.Color('#ffd9a0');
 function clash(pos, dir, n = 26) { // çelikten sıçrayan kıvılcım
   onFx('clash'); shake = Math.max(shake, 0.07); flash.color.copy(STEEL); flash.position.copy(pos); run(130, u => { flash.intensity = 10 * (1 - u); });
@@ -429,7 +453,7 @@ function shatter(v, dir, power = 1) {
     list.push([m, steel ? 0.03 : Math.max(0.03, size * 0.62), c.clone().sub(hub).multiplyScalar(1.5 * power).addScaledVector(dir, power * (0.7 + Math.random() * 1.5) * (0.5 + c.y)).add(V(vary(0.5), power * (0.4 + Math.random() * 1.4), vary(0.5))), V(vary(5), vary(5), vary(5)).multiplyScalar(power), steel]);
   }
   for (const o of solid.slice(1)) { const m = new THREE.Mesh(o.geometry, o.material); o.getWorldPosition(m.position); o.getWorldQuaternion(m.quaternion); m.scale.copy(v.scale); list.push([m, 0.04, dir.clone().multiplyScalar(1.1 * power).add(V(0, 1.6, 0)), V(2, 3, 1), true]); }
-  whole.dispose(); free(v); onFx('crumble'); puff(hub, 0.75, side === 'w' ? '#4f4740' : '#bdb8ae', 0.45, 7); puff(hub, 0.8, '#8d8377', 0.05, 6); tumble(list, 3000);
+  whole.dispose(); free(v); onFx('crumble'); puff(hub, 0.75, side === 'w' ? '#4f4740' : '#bdb8ae', 0.45, 7); puff(hub, 0.8, '#8d8377', 0.05, 6); smoke(hub, side === 'w' ? '#7d756c' : '#b5b0a6'); tumble(list, 3000);
 }
 async function fall(v, side, dir, how) {
   const ram = v.userData.p.toLowerCase() === 'n', own = v.userData.k[0]; onFx('hit', side); slow = 200; shake = 0.24; chips(v.position.clone().setY(0.95), dir, own, 20, 1.3);
@@ -655,6 +679,7 @@ function frame(now) {
   for (const { s, n, x, z, v, up, k } of flies) { const q = (t * v + k * 0.37) % 7; s.setMatrixAt(n, fly.setPosition(x + Math.sin(t * 0.6 + k) * 0.4, up ? q - 1.6 : 5.4 - q, z + Math.cos(t * 0.5 + k) * 0.4)); }
   for (const s of swarm) s.instanceMatrix.needsUpdate = true;
   for (const f of flames) { const n = Math.sin(t * 11 + f.userData.k) * 0.5 + Math.sin(t * 17.3 + f.userData.k * 2) * 0.5; f.scale.set(0.75 + n * 0.1, 1.5 + n * 0.3, 1); f.material.rotation = n * 0.08; }
+  for (const [i, m] of glows.entries()) m.opacity = [0.85, 0.5, 0.8][i] * (1 + Math.sin(t * 7.3 + i) * 0.07 + Math.sin(t * 12.1 + i * 2) * 0.05);
   hearth.intensity = 210 + Math.sin(t * 9) * 12 + Math.sin(t * 14.7) * 10;
   for (const g of men) { // nefes alma ve pelerin
     if (!g) continue; const { rig, was, seed } = g.userData, v = Math.min(1, g.position.distanceTo(was) / Math.max(dt, 0.001) / 3); was.copy(g.position);
@@ -670,3 +695,4 @@ addEventListener('resize', resize);
 resize();
 document.getElementById('load')?.remove();
 requestAnimationFrame(frame);
+

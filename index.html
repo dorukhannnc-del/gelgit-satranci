@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <title>Kor ve Ayaz</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="description" content="Zırhlı savaşçıların gerçekten dövüştüğü 3D satranç. Linki gönder, arkadaşınla oyna.">
+<meta name="description" content="Canlanan taş heykellerin dövüştüğü 3D satranç. Linki gönder, arkadaşınla oyna.">
 <meta property="og:title" content="Kor ve Ayaz">
-<meta property="og:description" content="Zırhlı savaşçıların gerçekten dövüştüğü 3D satranç.">
+<meta property="og:description" content="Canlanan taş heykellerin dövüştüğü 3D satranç.">
 <meta name="theme-color" content="#0a1418">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -25,6 +25,9 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0a1418;color:var(--in
 h1,h2{font:700 34px/1.05 "Almendra",Georgia,serif;margin:0}
 p{margin:0}
 #view{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
+#glow{position:fixed;inset:0;pointer-events:none;background:radial-gradient(60% 55% at 0 46%,#ff8a3026,#c8501a0d 55%,#0000),radial-gradient(60% 55% at 100% 46%,#ff8a3026,#c8501a0d 55%,#0000),linear-gradient(#0a101600 62%,#8fa0ad12 86%,#6f808c26),linear-gradient(#05080caa,#05080c00 22%)}
+.pc{vertical-align:-4px;margin-right:-3px}.pc path{stroke-linejoin:round;stroke-linecap:round}.pc .edge{fill:#05080b;stroke:#05080b;stroke-width:4}.pc.w .edge{stroke:#93a0a9;stroke-width:3}.pc .cut{fill:none;stroke:#05080b;stroke-width:2;opacity:.6}.pc .rim{fill:none;stroke-width:2.4}
+.pick{display:grid;justify-items:center;gap:4px}dt .pc{margin:0 4px 0 0;vertical-align:-10px}
 button{font:700 16px/1.2 inherit;font-family:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:12px;min-height:48px;padding:10px 16px;cursor:pointer;touch-action:manipulation}
 button:active{transform:scale(.98)}
 button:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:2px}
@@ -62,16 +65,17 @@ dialog button:not(.main){background:var(--deep)}
 .row button[aria-pressed=true]{background:var(--ink);color:#0a1418;border-color:var(--ink)}
 .code{font:700 44px/1 "Almendra",Georgia,serif;text-align:center;letter-spacing:.12em;-webkit-user-select:text;user-select:text}
 .soft{color:var(--soft)}
-dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 14px;margin:0}dt{font-weight:700}dd{margin:0;color:var(--soft)}
+dl{display:grid;align-items:center;grid-template-columns:auto minmax(0,1fr);gap:7px 14px;margin:0}dt{font-weight:700}dd{margin:0;color:var(--soft)}
 #moves{max-height:110px;overflow:auto;color:var(--soft);line-height:1.7}
 @media(min-width:700px){.who{min-width:210px}#menu nav{max-width:420px}}
 </style>
 </head>
 <body>
 <canvas id="view" aria-label="3D satranç tahtası"></canvas>
+<div id="glow" aria-hidden="true"></div>
 
 <div id="menu">
-  <header><h1>Kor ve Ayaz</h1><p>Zırhlı savaşçıların gerçekten dövüştüğü satranç.</p></header>
+  <header><h1>Kor ve Ayaz</h1><p>Canlanan taş heykellerin dövüştüğü satranç.</p></header>
   <nav>
     <button id="resume" class="main" hidden>Oyuna dön</button>
     <button id="goOnline" class="main">Arkadaşınla online oyna</button>

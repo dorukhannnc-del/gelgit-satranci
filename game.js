@@ -1,4 +1,5 @@
 import * as S from './scene.js';
+import { icon, pieceAssets } from './pieces.js';
 import { openRoom, newCode, cleanCode } from './net.js';
 const E = window.Engine, $ = id => document.getElementById(id);
 const TEAM = { w: 'Kor', b: 'Ayaz' };
@@ -164,7 +165,7 @@ S.tapped(({ pieces, square, near }) => {
     const ms = options.filter(m => m.t === q);
     if (ms.length === 1) return mine(ms[0]);
     const go = p => { shut(); mine(ms.find(m => m.p === p)); };
-    return sheet(title('Piyon neye dönüşsün?'), el('div', { className: 'row' }, btn('Vezir', () => go('q'), 'main'), btn('Kale', () => go('r'))), el('div', { className: 'row' }, btn('Fil', () => go('b')), btn('At', () => go('n'))));
+    return sheet(title('Piyon neye dönüşsün?'), ...['qr', 'bn'].map(two => el('div', { className: 'row' }, ...[...two].map(k => { const b = btn('', () => go(k), k === 'q' ? 'main' : ''); b.append(icon(k, now().t, 44), el('span', { textContent: pieceAssets[k].name })); b.classList.add('pick'); return b; }))));
   }
   picked = own(q) && q !== picked ? q : -1;
   marks();
@@ -180,19 +181,19 @@ function marks() {
 // ---- Çubuklar ----
 let noteTimer = 0, noteText = '';
 function note(t) { noteText = t; clearTimeout(noteTimer); noteTimer = setTimeout(() => { noteText = ''; if (G) paintUi(); }, 3500); if (G) paintUi(); }
-const GLYPH = { q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' }, WORTH = { q: 9, r: 5, b: 3, n: 3, p: 1 };
+const WORTH = { q: 9, r: 5, b: 3, n: 3, p: 1 };
 function taken(by) { // by tarafının aldığı taşlar
   const b = now().b, count = (p) => b.filter(x => x === p).length, full = { q: 1, r: 2, b: 2, n: 2, p: 8 };
   const promoted = G.moves.filter((m, i) => m.length === 5 && (i % 2 ? 'b' : 'w') !== by).length; // terfi eden piyon alınmış sayılmaz
-  let out = '', diff = 0;
-  for (const k of 'qrbnp') { const up = k.toUpperCase(), foe = by === 'w' ? k : up, own = by === 'w' ? up : k; out += (GLYPH[k] + '\uFE0E').repeat(Math.max(0, full[k] - count(foe) - (k === 'p' ? promoted : 0))); diff += (count(own) - count(foe)) * WORTH[k]; }
-  return out + (diff > 0 ? ' +' + diff : '');
+  const out = []; let diff = 0;
+  for (const k of 'qrbnp') { const up = k.toUpperCase(), foe = by === 'w' ? k : up, own = by === 'w' ? up : k; for (let i = full[k] - count(foe) - (k === 'p' ? promoted : 0); i > 0; i--) out.push(icon(k, E.other(by))); diff += (count(own) - count(foe)) * WORTH[k]; }
+  return diff > 0 ? [...out, ' +' + diff] : out;
 }
 function paintUi() {
   if (!G) return;
   const low = G.mode === 'local' ? (now().t) : G.me, high = E.other(low);
   const names = G.mode === 'local' ? [TEAM[high], TEAM[low]] : [(G.mode === 'ai' ? 'Bilgisayar' : G.foe || 'Rakip') + ' (' + TEAM[high] + ')', (myName() || 'Sen') + ' (' + TEAM[low] + ')'];
-  [['foe', high, names[0]], ['own', low, names[1]]].forEach(([id, c, n]) => { const w = $(id); w.firstElementChild.textContent = n; w.lastElementChild.textContent = taken(c); w.classList.toggle('turn', !G.result && now().t === c); });
+  [['foe', high, names[0]], ['own', low, names[1]]].forEach(([id, c, n]) => { const w = $(id); w.firstElementChild.textContent = n; w.lastElementChild.replaceChildren(...taken(c)); w.classList.toggle('turn', !G.result && now().t === c); });
   let t = noteText;
   if (!t && G.mode === 'online' && !G.ready) t = G.host && !G.guest ? 'Rakip bekleniyor. Kod: ' + G.code : 'Bağlantı koptu, yeniden bağlanıyor…';
   if (!t && G.result) t = (G.result.win ? TEAM[G.result.win] + ' kazandı' : 'Berabere') + ': ' + WHY[G.result.why];
@@ -348,7 +349,7 @@ function online(code = '') {
 }
 function help() {
   const d = el('dl');
-  [['Piyon', 'Mızraklı muhafız ya da kalkanlı asker'], ['Kale', 'Zırhlı şövalye, iki elle kılıç kullanır'], ['At', 'Atlı şövalye, mızrakla hücum eder'], ['Fil', 'Savaş baltasıyla biçen keşiş'], ['Vezir', 'Art arda kılıç savuran kraliçe'], ['Şah', 'Taçlı ve pelerinli hükümdar']].forEach(([a, b]) => d.append(el('dt', { textContent: a }), el('dd', { textContent: b })));
+  for (const k of 'prnbqk') { const a = pieceAssets[k], t = el('dt'); t.append(icon(k, 'w', 34), icon(k, 'b', 34), a.name); d.append(t, el('dd', { textContent: a.about })); }
   sheet(title('Taşlar ve ipuçları'), d, text('Taşa dokun, sonra ışıklı kareye dokun. Alt köşedeki düğme görünümü değiştirir. Dövüş uzun gelirse ekrana dokun, hızlanır. Savaş kamerasını oyun menüsünden kapatabilirsin. Tek parmakla sürükleyerek tahtayı çevir, iki parmakla yakınlaştır.'), text('iPhone ve iPad\'de ana ekrana eklemek için Safari\'de Paylaş, ardından Ana Ekrana Ekle.', 'soft'), btn('Kapat', shut, 'main'));
 }
 $('goHelp').onclick = help;
