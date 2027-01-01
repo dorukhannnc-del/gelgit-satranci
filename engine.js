@@ -1,5 +1,5 @@
 // Satranç kuralları ve bilgisayar rakip. Sayfada, Worker içinde ve Node'da çalışır.
-// Kareler 0..63: 0 = a1, 7 = h1, 63 = h8. Büyük harf beyaz (Kor), küçük harf siyah (Ayaz).
+// Kareler 0..63: 0 = a1, 7 = h1, 63 = h8. Büyük harf beyaz (Osmanlı), küçük harf siyah (Roma).
 (function (root) {
   const START = 'RNBQKBNRPPPPPPPP' + '.'.repeat(32) + 'pppppppprnbqkbnr';
   const DIAG = [[1, 1], [1, -1], [-1, 1], [-1, -1]], ORTH = [[1, 0], [-1, 0], [0, 1], [0, -1]];

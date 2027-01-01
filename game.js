@@ -2,7 +2,7 @@ import * as S from './scene.js';
 import { icon, pieceAssets } from './pieces.js';
 import { openRoom, newCode, cleanCode } from './net.js';
 const E = window.Engine, $ = id => document.getElementById(id);
-const TEAM = { w: 'Kor', b: 'Ayaz' };
+const TEAM = { w: 'Osmanlı', b: 'Roma' };
 const WHY = { mat: 'Şah mat', pat: 'Pat', yetersiz: 'Yetersiz taş', elli: '50 hamle kuralı', tekrar: 'Üç kez aynı konum', terk: 'Terk', anlasma: 'Anlaşma' };
 const store = {
   get(k) { try { return JSON.parse(localStorage.getItem('gelgit-' + k)); } catch { return null; } },
@@ -61,8 +61,6 @@ const FX = {
   hit: () => { tone('sine', 110, 30, 0.4, 0.7); noise(0.16, 1500, 200, 0.45, 'lowpass'); clang(0.08, 0.72); },
   snort: () => { noise(0.3, 420, 180, 0.4, 'bandpass'); noise(0.25, 500, 200, 0.3, 'bandpass', 0.32); },
   land: () => { tone('sine', 110, 38, 0.3, 0.4); noise(0.16, 500, 120, 0.12, 'lowpass'); },
-  chip: () => { if (Math.random() < 0.6) noise(0.05 + Math.random() * 0.05, 1400 + Math.random() * 1600, 500, 0.09, 'bandpass'); },
-  crumble: () => { tone('sine', 90, 26, 0.7, 0.6); noise(0.9, 900, 120, 0.5, 'lowpass'); for (let i = 0; i < 16; i++) noise(0.05 + Math.random() * 0.08, 700 + Math.random() * 2200, 300, 0.22, 'bandpass', 0.05 + Math.random() * 1.1); },
   rise: () => [392, 523, 659, 784].forEach((f, i) => tone('triangle', f, f * 1.01, 0.4, 0.1, i * 0.07)),
 };
 S.view({ cine: store.get('cine') !== false });
@@ -84,7 +82,7 @@ function choice(options, value, pick) {
   return row;
 }
 const field = (id, label, value, extra = {}) => { const i = el('input', { id, value, autocomplete: 'off', ...extra }); return [el('label', {}, label, i), i]; };
-const SIDES = [['w', 'Kor'], ['b', 'Ayaz'], ['?', 'Rastgele']];
+const SIDES = [['w', 'Osmanlı'], ['b', 'Roma'], ['?', 'Rastgele']];
 const toss = s => (s === '?' ? (crypto.getRandomValues(new Uint8Array(1))[0] & 1 ? 'w' : 'b') : s);
 const myName = () => String(store.get('name') || '').slice(0, 16);
 
@@ -282,7 +280,7 @@ function invite() {
 }
 async function share() {
   try {
-    if (navigator.share) return await navigator.share({ title: 'Kor ve Ayaz', text: 'Benimle Kor ve Ayaz oyna!', url: link });
+    if (navigator.share) return await navigator.share({ title: 'Osmanlı ve Roma', text: 'Benimle Osmanlı ve Roma satrancı oyna!', url: link });
     await navigator.clipboard.writeText(link); say('Link kopyalandı.');
   } catch (e) { if (e.name !== 'AbortError') say(link); }
   function say(t) { let p = $('shared'); if (!p) { p = text('', 'soft'); p.id = 'shared'; p.style.cssText = 'overflow-wrap:anywhere;user-select:text;-webkit-user-select:text'; body.append(p); } p.textContent = t; }
@@ -333,7 +331,7 @@ function menu() {
 $('goLocal').onclick = () => { sound('move'); begin({ mode: 'local', me: 'w' }); };
 $('goAi').onclick = () => {
   let level = store.get('level') || 2, side = 'w';
-  sheet(title('Bilgisayara karşı'), text('Zorluk', 'soft'), choice([[1, 'Çırak'], [2, 'Usta'], [3, 'Kâhin']], level, v => { level = v; }), text('Tarafın (Kor başlar)', 'soft'), choice(SIDES, side, v => { side = v; }),
+  sheet(title('Bilgisayara karşı'), text('Zorluk', 'soft'), choice([[1, 'Çırak'], [2, 'Usta'], [3, 'Kâhin']], level, v => { level = v; }), text('Tarafın (Osmanlı başlar)', 'soft'), choice(SIDES, side, v => { side = v; }),
     btn('Başla', () => { store.set('level', level); shut(); sound('move'); begin({ mode: 'ai', me: toss(side), level }); }, 'main'), btn('Vazgeç', shut));
 };
 $('goOnline').onclick = () => online();
@@ -344,7 +342,7 @@ function online(code = '') {
   const warn = text('', 'soft'); warn.setAttribute('role', 'alert');
   const join = () => { const c = cleanCode(input.value); if (c.length !== 6) { warn.textContent = 'Oda kodu 6 karakter olmalı.'; return; } keep(); joinRoom(c); };
   const joinBtn = btn('Odaya katıl', join, code ? 'main' : '');
-  const make = [text('Tarafın (Kor başlar)', 'soft'), choice(SIDES, side, v => { side = v; }), btn('Oda kur', () => { keep(); hostRoom({ code: newCode(), me: toss(side), id: uid() }); }, 'main')];
+  const make = [text('Tarafın (Osmanlı başlar)', 'soft'), choice(SIDES, side, v => { side = v; }), btn('Oda kur', () => { keep(); hostRoom({ code: newCode(), me: toss(side), id: uid() }); }, 'main')];
   sheet(title(code ? 'Oyuna davet edildin' : 'Online oyna'), nameBox, ...(code ? [codeBox, joinBtn] : [...make, codeBox, joinBtn]), warn, btn('Vazgeç', shut));
 }
 function help() {

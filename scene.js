@@ -1,7 +1,6 @@
-// 3D sahne: yıkık taş avlu, iskeletli taş savaşçılar, çelik silahlar, dövüş ve kamera.
+// 3D sahne: yıkık taş avlu, iskeletli Osmanlı ve Roma askerleri, silahlar, dövüş ve kamera.
 // Karakter modelleri: mint.gg (CC0). Gece göğü: polyhaven.com (CC0).
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js';
-import { ConvexGeometry } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/geometries/ConvexGeometry.js';
 
 import { pieceAssets } from './pieces.js';
 const canvas = document.getElementById('view');
@@ -21,14 +20,13 @@ const time = { value: 0 }, TAU = Math.PI * 2;
 // ---- Dosyalar: karakterler ve dokular oyundan önce iner ----
 const touch = matchMedia('(pointer: coarse)').matches; // telefon ve tablet: daha az bellek ve piksel
 const big = touch ? 1 : 2; // bilgisayarda 2048, dokunmatik cihazda 1024 doku
-const KINDS = ['wp', 'wr', 'wn', 'wb', 'wq', 'wk', 'bp', 'br', 'bn', 'bb', 'bq', 'bk'], shared = k => k[1] === 'n' ? 'n' : k;
-const file = k => k === 'n' ? pieceAssets.n.model.shape : pieceAssets[k[1]].model[k[0]]; // dosya adları pieces.js tablosundan
+const KINDS = ['wp', 'wr', 'wn', 'wb', 'wq', 'wk', 'bp', 'br', 'bn', 'bb', 'bq', 'bk'];
+const file = k => pieceAssets[k[1]].model[k[0]]; // dosya adları pieces.js tablosundan
 const TEX = {}, BIN = {};
 {
   const jobs = [], bar = document.getElementById('load'), loader = new THREE.TextureLoader(); let ready = 0;
   const tex = (name, file, color, flip) => jobs.push(() => loader.loadAsync('m/' + file + '.jpg').then(t => { t.flipY = !!flip; t.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); TEX[name] = t; }));
-  for (const k of KINDS) tex(k + '_c', file(k) + '_c' + big, true);
-  for (const k of new Set(KINDS.map(shared))) { tex(k + '_n', file(k) + '_n'); jobs.push(() => fetch('m/' + file(k) + '.bin').then(r => { if (!r.ok) throw new Error(k); return r.arrayBuffer(); }).then(b => { BIN[k] = b; })); }
+  for (const k of KINDS) { tex(k + '_c', file(k) + '_c' + big, true); tex(k + '_n', file(k) + '_n'); tex(k + '_o', file(k) + '_o'); jobs.push(() => fetch('m/' + file(k) + '.bin').then(r => { if (!r.ok) throw new Error(k); return r.arrayBuffer(); }).then(b => { BIN[k] = b; })); }
   tex('sky', 'sky', true, true);
   const step = () => { ready++; if (bar) bar.lastElementChild.textContent = 'Savaşçılar hazırlanıyor %' + Math.round(ready / jobs.length * 100); };
   const load = (job, left = 3) => job().then(step, e => { if (left) return new Promise(r => setTimeout(r, 700)).then(() => load(job, left - 1)); throw e; });
@@ -248,7 +246,7 @@ const at = (s, y = 0) => V((s & 7) - 3.5, y, 3.5 - (s >> 3));
 
 // ---- Savaşçılar: dokulu modeller, ortak iskelet. Hepsi +z yönüne bakar, gövde boyu 1 birim. ----
 // Kemiklerin sıfır duruşu: kollar ve bacaklar aşağı, silah ileri. Dinlenme duruşu modelin kendi pozudur.
-const SIZE = { p: 1.2, r: 1.32, b: 1.34, q: 1.38, k: 1.46, n: 1.28 }, TOP = { p: 1.22, r: 1.4, b: 1.45, q: 1.45, k: 1.56, n: 1.4 };
+const SIZE = { p: 1.26, r: 1.36, b: 1.42, q: 1.46, k: 1.54, n: 1.36 }, TOP = { p: 1.28, r: 1.44, b: 1.46, q: 1.5, k: 1.58, n: 1.5 };
 const Q = (x = 0, y = 0, z = 0) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z)), IDLE = Q();
 const basis = (x, y) => { const Y = y.clone().normalize(), X = x.clone().addScaledVector(Y, -x.dot(Y)).normalize(); return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, Y, V().crossVectors(X, Y))); };
 function unpack(buf) {
@@ -264,45 +262,42 @@ function unpack(buf) {
     const [S, E, H] = J[s].map(v), up = E.clone().sub(S), fo = H.clone().sub(E), hinge = V().crossVectors(fo.clone().normalize(), up.clone().normalize()); if (hinge.length() < 0.3 || hinge.x < 0) hinge.set(1, 0, 0);
     const qa = basis(hinge, up.clone().negate()), qf = basis(hinge, fo.clone().negate());
     spec['a' + s] = ['chest', S.clone().sub(chest)]; rest['a' + s] = qa; spec['f' + s] = ['a' + s, V(0, -up.length(), 0)]; rest['f' + s] = qa.clone().invert().multiply(qf);
-    if (s === 'R') { const grip = v(J.grip), z = v(J.tip).sub(grip); J.reach = z.length(); z.normalize(); const x = V(1, 0, 0).addScaledVector(z, -z.x).normalize(), qw = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, V().crossVectors(z, x), z)), inv = qf.clone().invert(); spec.wp = ['fR', grip.clone().sub(E).applyQuaternion(inv)]; rest.wp = inv.multiply(qw); J.held = [grip, qw]; }
+    if (s === 'R') { const grip = v(J.grip), z = v(J.tip).sub(grip); z.normalize(); const x = V(1, 0, 0).addScaledVector(z, -z.x).normalize(), qw = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, V().crossVectors(z, x), z)), inv = qf.clone().invert(); spec.wp = ['fR', grip.clone().sub(E).applyQuaternion(inv)]; rest.wp = inv.multiply(qw); }
   }
-  const legs = J.horse ? [['lR', 'sR', -1, 0.2], ['lL', 'sL', 1, 0.2], ['bR', 'tR', -1, -0.19], ['bL', 'tL', 1, -0.19]] : [['lR', 'sR', -1, 0], ['lL', 'sL', 1, 0]];
+  const legs = J.horse ? [['lR', 'sR', -1, J.legz[0]], ['lL', 'sL', 1, J.legz[0]], ['bR', 'tR', -1, J.legz[1]], ['bL', 'tL', 1, J.legz[1]]] : [['lR', 'sR', -1, 0], ['lL', 'sL', 1, 0]];
   for (const [a, b, s, z] of legs) { const [A, B] = J.leg.map(v); spec[a] = ['hips', V(A.x * s, A.y - hips.y, z)]; spec[b] = [a, V(0, B.y - A.y, 0)]; }
-  spec.cp = ['chest', V(0, neck.y - chest.y - 0.05, -0.07)]; spec.cq = ['cp', V(0, -0.3, -0.04)];
-  if (J.horse) spec.nk = ['hips', V(0, 0.16, 0.2)];
+  const f = J.f || 1; spec.cp = ['chest', V(0, neck.y - chest.y - 0.05 * f, -0.07 * f)]; spec.cq = ['cp', V(0, -0.3 * f, -0.04 * f)];
+  if (J.horse) spec.nk = ['hips', V(...J.nkp)];
   for (const b of J.bones) if (!spec[b]) spec[b] = ['hips', V()];
   return Object.assign(J, { spec, rest });
 }
 const RIG = Object.fromEntries(Object.entries(BIN).map(([k, b]) => [k, unpack(b)]));
-// Kor koyu bazalt, Ayaz soluk mermer; oymalar modelin kendi dokusundan gelir, silahlar çeliktir
-const VEIN = { w: 'vec3(.075,.085,.1)', b: 'vec3(.6,.6,.585)' };
-const carve = k => `${VEIN[k[0]]} * mix(.55, 1.12, smoothstep(.0, ${k === 'bb' ? '.12' : k === 'bq' ? '.25' : '.42'}, lum))`;
-const RIM = { w: 'vec3(1., .46, .16) * .7', b: 'vec3(.5, .72, 1.) * .3' }; // heykellerin kenar ışığı: Kor'da meşale, Ayaz'da ay
-function skin(k) {
-  const f = shared(k), m = new THREE.MeshStandardMaterial({ map: TEX[k + '_c'], normalMap: TEX[f + '_n'], roughness: 1, metalness: 0, envMapIntensity: k[0] === 'w' ? 0.75 : 0.5 });
-  m.normalScale.set(1.35, -1.35); return stone(m, { base: carve(k), wp: RIG[f].bones.indexOf('wp'), foot: 0.3, rim: RIM[k[0]] });
+const RIM = { w: 'vec3(.35, 1., .7) * .22', b: 'vec3(1., .42, .2) * .22' }; // kenar ışığı: Osmanlı'da yeşil, Roma'da kızıl
+function skin(k) { // modelin kendi dokusu; zırh ve çelik metallik haritasından gelir
+  const m = new THREE.MeshStandardMaterial({ map: TEX[k + '_c'], normalMap: TEX[k + '_n'], roughnessMap: TEX[k + '_o'], metalnessMap: TEX[k + '_o'], roughness: 1, metalness: 0.85, envMapIntensity: 1.5 });
+  m.normalScale.set(1, -1);
+  m.onBeforeCompile = s => {
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vUp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvUp = position.y;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vUp;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(.5, 1., smoothstep(0., .22, vUp));')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n{ float edge = pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 4.); totalEmissiveRadiance += ${RIM[k[0]]} * edge * smoothstep(0., .5, vUp); }`);
+  };
+  m.customProgramCacheKey = () => 'asker' + k[0]; return m;
 }
-const KIT = Object.fromEntries(KINDS.map(k => [k, { ...RIG[shared(k)], mat: skin(k) }]));
-const RUBBLE = Object.fromEntries(['w', 'b'].map(s => [s, stone(new THREE.MeshStandardMaterial({ color: '#777', roughness: 1, envMapIntensity: 0.5, side: THREE.DoubleSide }), { base: VEIN[s] + " * .85", raw: 'raw', bump: 0.016, dust: 0.1 })]));
-const IRON = stone(std('#fff', { envMapIntensity: 1.1, side: THREE.DoubleSide }), { steel: 1, scale: 2.4, bump: 0.004 }), HAFT = std('#2c1e14', { roughness: 0.8 });
-const isArm = (J, g) => { const w = J.bones.indexOf('wp'), si = g.attributes.skinIndex, sw = g.attributes.skinWeight; return i => si.getX(i) === w && sw.getX(i) > 0.99; };
-{ // kara şövalyenin kılıcı şahlara ve vezirlere, savaş baltası fillere: kabzası ele göre
-  const J = KIT.wr, [grip, q] = J.held, inv = q.clone().invert(), src = J.geo[0], ok = isArm(J, src), ix = [], old = src.index.array;
-  for (let i = 0; i < old.length; i += 3) if (ok(old[i]) && ok(old[i + 1]) && ok(old[i + 2])) ix.push(old[i], old[i + 1], old[i + 2]);
-  const used = [...new Set(ix)], to = new Map(used.map((v, i) => [v, i])), P = [], p = V();
-  for (const i of used) { p.fromBufferAttribute(src.attributes.position, i).sub(grip).applyQuaternion(inv); P.push(p.x, p.y, p.z + 0.05); }
-  const sword = new THREE.BufferGeometry(); sword.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); sword.setIndex(ix.map(v => to.get(v))); sword.computeVertexNormals();
-  const e = new THREE.Shape(); e.moveTo(-0.045, 0.02); e.quadraticCurveTo(0.0, 0.1, -0.13, 0.21); e.quadraticCurveTo(0.03, 0.27, 0.19, 0.19); e.quadraticCurveTo(0.08, 0.1, 0.05, 0.02);
-  const cutter = new THREE.ExtrudeGeometry(e, { depth: 0.012, bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.012, bevelSegments: 2 }).translate(0, 0, -0.006).rotateY(-Math.PI / 2).translate(0, 0, 0.6);
-  const axe = merge([cutter, new THREE.BoxGeometry(0.045, 0.06, 0.12).translate(0, 0, 0.6), new THREE.CylinderGeometry(0.036, 0.022, 0.13, 8).rotateX(-Math.PI / 2 + Math.PI / 2).translate(0, -0.08, 0.6), new THREE.ConeGeometry(0.022, 0.24, 6).rotateX(Math.PI / 2).translate(0, 0, 0.79), new THREE.ConeGeometry(0.02, 0.08, 6).rotateX(-Math.PI / 2).translate(0, 0, -0.5)]);
-  const shaft = new THREE.CylinderGeometry(0.014, 0.016, 1.15, 8).rotateX(Math.PI / 2).translate(0, 0, 0.1);
-  for (const k of ['bk', 'wk', 'wq', 'bq', 'wb', 'bb']) {
-    const K = KIT[k], held = isArm(K, K.geo[0]), b = k[1] === 'b';
-    K.geo = K.geo.map(g => { const a = g.index.array, keep = []; for (let i = 0; i < a.length; i += 3) if (!(held(a[i]) || held(a[i + 1]) || held(a[i + 2]))) keep.push(a[i], a[i + 1], a[i + 2]); const n = g.clone(); n.setIndex(keep); return n; });
-    K.arms = b ? [[axe, IRON], [shaft, HAFT]] : [[k[1] === 'q' ? sword.clone().scale(0.8, 0.8, 0.86) : sword, IRON]]; K.reach = b ? 0.85 : J.reach;
-  }
+const KIT = Object.fromEntries(KINDS.map(k => [k, { ...RIG[k], mat: skin(k) }]));
+// Ele verilen silahlar: +z uca doğru, keskin ağız +y. Tek çizim için renkler köşelerde.
+const GEAR = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.34, metalness: 0.75, envMapIntensity: 1.9, side: THREE.DoubleSide });
+{
+  const forge = parts => { const g = merge(parts.map(p => p[0])), c = []; for (const [q, hex] of parts) { const k = new THREE.Color(hex); for (let i = 0; i < q.attributes.position.count; i++) c.push(k.r, k.g, k.b); } g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); return g; };
+  const blade = draw => { const e = new THREE.Shape(); draw(e); return new THREE.ExtrudeGeometry(e, { depth: 0.004, bevelEnabled: true, bevelThickness: 0.005, bevelSize: 0.007, bevelSegments: 1, curveSegments: 14 }).translate(0, 0, -0.002).rotateY(-Math.PI / 2); };
+  const rod = (r0, r1, a, b, n = 8) => new THREE.CylinderGeometry(r1, r0, b - a, n).rotateX(Math.PI / 2).translate(0, 0, (a + b) / 2), steel = '#a9b0b8', gold = '#c9973f', wood = '#4a2d1a';
+  const kilic = forge([[blade(e => { e.moveTo(0.05, -0.012); e.lineTo(0.05, 0.012); e.quadraticCurveTo(0.36, 0.075, 0.6, -0.12); e.quadraticCurveTo(0.47, -0.022, 0.41, -0.004); e.quadraticCurveTo(0.24, 0.018, 0.05, -0.012); }), steel], [rod(0.013, 0.014, -0.07, 0.04), wood], [new THREE.BoxGeometry(0.02, 0.13, 0.018).translate(0, 0, 0.045), gold], [ball(0.022, 0, -0.014, -0.078), gold]]);
+  const gladius = forge([[blade(e => { e.moveTo(0.05, -0.022); e.lineTo(0.05, 0.022); e.quadraticCurveTo(0.2, 0.01, 0.35, 0.024); e.lineTo(0.46, 0); e.lineTo(0.35, -0.024); e.quadraticCurveTo(0.2, -0.01, 0.05, -0.022); }), steel], [rod(0.013, 0.015, -0.05, 0.04), '#b9a27a'], [new THREE.BoxGeometry(0.034, 0.085, 0.022).translate(0, 0, 0.045), wood], [ball(0.027, 0, 0, -0.066), gold]]);
+  const hasta = forge([[rod(0.01, 0.01, -0.36, 0.5), wood], [new THREE.ConeGeometry(0.024, 0.13, 4).rotateX(Math.PI / 2).scale(0.5, 1, 1).translate(0, 0, 0.56), steel], [rod(0.012, 0.014, 0.44, 0.5), gold]]);
+  for (const [k, w] of Object.entries({ wp: kilic, wb: kilic, wq: kilic, wk: kilic, bp: gladius, bb: gladius, bq: gladius, bk: gladius, bn: hasta })) KIT[k].arm = w;
+  kilic.scale(1, 0.85, 0.88); gladius.scale(0.8, 0.72, 0.85);
 }
-const blobGeo = new THREE.PlaneGeometry(1.05, 1.05).rotateX(-Math.PI / 2).translate(0, 0.006, 0), blobMat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, map: paint(128, 128, g => { const k = g.createRadialGradient(64, 64, 6, 64, 64, 62); k.addColorStop(0, 'rgba(0,0,0,.8)'); k.addColorStop(0.45, 'rgba(0,0,0,.42)'); k.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = k; g.fillRect(0, 0, 128, 128); }) }); // taban gölgesi
+const baseGeo = new THREE.PlaneGeometry(1.05, 1.05).rotateX(-Math.PI / 2).translate(0, 0.006, 0); // taban gölgesi ve ordunun renk halkası
+const BASE = Object.fromEntries([['w', '40,214,150'], ['b', '236,58,40']].map(([s, c]) => [s, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, map: paint(128, 128, g => { const k = g.createRadialGradient(64, 64, 6, 64, 64, 62); k.addColorStop(0, 'rgba(0,0,0,.8)'); k.addColorStop(0.45, 'rgba(0,0,0,.42)'); k.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = k; g.fillRect(0, 0, 128, 128); g.strokeStyle = `rgba(${c},.55)`; g.lineWidth = 3; g.beginPath(); g.arc(64, 64, 45, 0, 7); g.stroke(); }) })]));
 
 const men = Array(64).fill(null);
 const home = side => (side === 'w' ? Math.PI : 0) + 0.3;
@@ -311,9 +306,9 @@ function build(p) {
   for (const [n, [up, pos]] of Object.entries(kit.spec)) { const b = rig[n] = new THREE.Bone(); b.position.copy(pos); rest[n] = kit.rest[n] || IDLE; b.quaternion.copy(rest[n]); (up ? rig[up] : g).add(b); }
   g.updateMatrixWorld(true);
   const mesh = new THREE.SkinnedMesh(kit.geo[1], kit.mat); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; g.add(mesh); mesh.bind(new THREE.Skeleton(kit.bones.map(n => rig[n])), new THREE.Matrix4());
-  const solid = [mesh]; g.add(new THREE.Mesh(blobGeo, blobMat));
-  for (const [geo, mat] of kit.arms || []) { const w = new THREE.Mesh(geo, mat); w.castShadow = true; rig.wp.add(w); solid.push(w); }
-  g.userData = { p, k, rig, rest, mesh, solid, was: V(), seed: Math.random() * 9 };
+  g.add(new THREE.Mesh(baseGeo, BASE[side]));
+  let arm = null; if (kit.arm) { arm = new THREE.Mesh(kit.arm, GEAR); arm.castShadow = true; rig.wp.add(arm); }
+  g.userData = { p, k, rig, rest, mesh, arm, was: V(), seed: Math.random() * 9 };
   g.rotation.y = home(side); g.scale.setScalar(SIZE[kind]); scene.add(g); return g;
 }
 function put(p, s) { const g = build(p); g.position.copy(at(s)); g.userData.was.copy(g.position); men[s] = g; return g; }
@@ -389,7 +384,7 @@ function puff(pos, size = 0.6, color = '#a3907a', y = 0.1, n = 1) {
     run(600 + Math.random() * 500, u => { s.scale.setScalar(size * (0.5 + snap(u) * 1.6)); s.material.opacity = 0.55 * (1 - u) ** 1.4; s.position.set(x + Math.cos(a) * d * snap(u), y + u * size * 0.6, z + Math.sin(a) * d * snap(u)); }).then(() => { scene.remove(s); extras.delete(s); s.material.dispose(); });
   }
 }
-function smoke(pos, color, n = 7) { // yıkılan heykelden yükselen duman
+function smoke(pos, color, n = 7) { // düşen askeri örten duman
   for (let i = 0; i < n; i++) {
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: dustTex, color, transparent: true, depthWrite: false, opacity: 0, rotation: Math.random() * 6 })), x = pos.x + vary(0.22), z = pos.z + vary(0.22), dx = vary(0.35), spin = vary(0.8), from = s.material.rotation, late = i / n * 0.35; scene.add(s); extras.add(s);
     run(1900 + Math.random() * 900, u => { const k = Math.max(0, (u - late) / (1 - late)); s.scale.setScalar(0.55 + k * 1.7); s.material.opacity = 0.62 * Math.min(1, k * 6) * (1 - k) ** 1.3; s.material.rotation = from + spin * k; s.position.set(x + dx * k, 0.15 + k * 1.9, z); }).then(() => { scene.remove(s); extras.delete(s); s.material.dispose(); });
@@ -403,13 +398,13 @@ function clash(pos, dir, n = 26) { // çelikten sıçrayan kıvılcım
 { // ilk dövüşte takılma olmasın diye dokuları, gölgelendiricileri ve gölgeleri bir kez gerçekten çizdir
   for (const t of Object.values(TEX)) renderer.initTexture(t);
   const all = [...'PRNBQKprnbqk'].map(build), chip = new THREE.BoxGeometry(0.1, 0.1, 0.1); chip.setAttribute('raw', chip.attributes.position);
-  const warm = [RUBBLE.w, RUBBLE.b, IRON, HAFT, ...Object.values(MARK).map(q => q[1])].map(m => new THREE.Mesh(chip, m));
+  const warm = Object.values(MARK).map(q => q[1]).map(m => new THREE.Mesh(chip, m));
   warm.push(new THREE.Sprite(new THREE.SpriteMaterial({ map: dustTex, color: '#fff', transparent: true, depthWrite: false }))); // bu malzeme hiç silinmez: toz bulutlarının programı bellekte kalır
   warm.forEach(m => { m.castShadow = m.receiveShadow = !!m.isMesh; scene.add(m); });
   renderer.setSize(64, 64, false); camera.position.set(0, 6, 12); camera.lookAt(0, 0, 0); camera.updateMatrixWorld();
   renderer.shadowMap.needsUpdate = true; renderer.render(scene, camera); all.forEach(free); warm.forEach(m => scene.remove(m)); chip.dispose();
 }
-// Parçalanma: heykel o anki duruşunda taş bloklara ayrılır; bloklar düşer, seker, yuvarlanır
+// Elden fırlayan silah: düşer, seker, yere yatar
 function tumble(list, ms) { // [mesh, yarıçap, hız, dönme]
   const gone = list.map(q => q[0]); let was = 0; gone.forEach(m => { scene.add(m); extras.add(m); m.castShadow = m.receiveShadow = true; m.userData.s = m.scale.clone(); });
   const spin = new THREE.Quaternion(), axis = V(), level = V(); // uzun silahlar yere yatar
@@ -419,49 +414,27 @@ function tumble(list, ms) { // [mesh, yarıçap, hız, dönme]
       const [m, r, v, w, long] = q; if (sink) { m.position.y -= dt * 0.55 * sink; m.scale.copy(m.userData.s).multiplyScalar(1 - sink * 0.5); continue; }
       v.y -= 9.8 * dt; m.position.addScaledVector(v, dt); const a = w.length(); if (a > 0.01) m.quaternion.premultiply(spin.setFromAxisAngle(w.clone().divideScalar(a), a * dt));
       const edge = Math.max(Math.abs(m.position.x), Math.abs(m.position.z)), floor = edge < 4.95 ? 0 : edge < 5.6 ? -0.57 : -1.7;
-      if (m.position.y < floor + r && v.y < 0) { if (v.y < -1.6 && r > 0.07) { onFx('chip'); if (Math.random() < 0.3) puff(m.position, 0.22, '#9b9186', floor + 0.05); } m.position.y = floor + r; v.y *= -0.24; v.x *= 0.62; v.z *= 0.62; w.multiplyScalar(0.5); if (Math.abs(v.y) < 0.35) v.y = 0; if (long) { axis.set(0, 0, 1).applyQuaternion(m.quaternion); level.copy(axis).setY(0).normalize(); m.quaternion.premultiply(spin.setFromUnitVectors(axis, level).slerp(IDLE, 0.7)); w.multiplyScalar(0.6); } }
+      if (m.position.y < floor + r && v.y < 0) { m.position.y = floor + r; v.y *= -0.24; v.x *= 0.62; v.z *= 0.62; w.multiplyScalar(0.5); if (Math.abs(v.y) < 0.35) v.y = 0; if (long) { axis.set(0, 0, 1).applyQuaternion(m.quaternion); level.copy(axis).setY(0).normalize(); m.quaternion.premultiply(spin.setFromUnitVectors(axis, level).slerp(IDLE, 0.7)); w.multiplyScalar(0.6); } }
     }
   }).then(() => gone.forEach(m => { scene.remove(m); extras.delete(m); if (m.userData.own) m.geometry.dispose(); }));
 }
 const vary = k => (Math.random() - 0.5) * 2 * k;
-const shard = Object.fromEntries(['w', 'b'].map(s => { const g = new THREE.IcosahedronGeometry(1, 0), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = 0.7 + 0.5 * Math.abs(Math.sin(p.getX(i) * 7 + p.getY(i) * 3 + p.getZ(i) * 5)); p.setXYZ(i, p.getX(i) * k, p.getY(i) * k * 0.7, p.getZ(i) * k); } g.computeVertexNormals(); g.setAttribute('raw', p); return [s, g]; }));
-function chips(pos, dir, side, n = 12, power = 1) { // darbede kopan taş kırıkları
-  tumble(Array.from({ length: n }, () => { const m = new THREE.Mesh(shard[side], RUBBLE[side]), r = 0.012 + Math.random() ** 2 * 0.04; m.position.copy(pos).add(V(vary(0.12), vary(0.18), vary(0.12))); m.scale.setScalar(r); return [m, r, dir.clone().multiplyScalar(power * (0.6 + Math.random() * 2)).add(V(vary(1.2), 0.8 + Math.random() * 2.2, vary(1.2))), V(vary(9), vary(9), vary(9))]; }), 1700);
-  puff(pos, 0.3, side === 'w' ? '#5d544c' : '#c9c4ba', pos.y, 3);
+function drop(v, dir) {
+  const { arm, rig } = v.userData; if (!arm) return; v.updateMatrixWorld(true);
+  const m = new THREE.Mesh(arm.geometry, arm.material); arm.getWorldPosition(m.position); arm.getWorldQuaternion(m.quaternion); m.scale.copy(v.scale); rig.wp.remove(arm); v.userData.arm = null;
+  tumble([[m, 0.03, dir.clone().multiplyScalar(0.9).add(V(vary(0.8), 1.7, vary(0.8))), V(2, 3, 1), true]], 2400);
 }
-function shatter(v, dir, power = 1) {
-  const { mesh, k, solid } = v.userData, side = k[0], kit = KIT[k]; v.updateMatrixWorld(true);
-  const src = kit.geo[1], ix = src.index.array, held = isArm(kit, src), P = src.attributes.position, at = {}, p = V(), used = [...new Set(ix)], posed = new Float32Array(P.count * 3);
-  for (const i of used) { mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld); p.toArray(posed, i * 3); }
-  const whole = new THREE.BufferGeometry(); whole.setAttribute('position', new THREE.BufferAttribute(posed, 3)); whole.setIndex(src.index); whole.computeVertexNormals(); const nor = whole.attributes.normal.array;
-  const seeds = Array.from({ length: 44 }, () => { const i = used[Math.floor(Math.random() * used.length)]; return [P.getX(i), P.getY(i), P.getZ(i)]; }), near = new Int16Array(P.count);
-  for (const i of used) { let best = 1e9; const x = P.getX(i), y = P.getY(i), z = P.getZ(i); if (held(i)) { near[i] = 99; continue; } seeds.forEach((q, n) => { const d = (x - q[0]) ** 2 + (y - q[1]) ** 2 + (z - q[2]) ** 2; if (d < best) { best = d; near[i] = n; } }); }
-  for (let i = 0; i < ix.length; i += 3) (at[near[ix[i]]] ||= []).push(ix[i], ix[i + 1], ix[i + 2]);
-  const list = [], hub = v.position.clone().setY(0.6), arm = v.userData.rig.wp.getWorldQuaternion(new THREE.Quaternion()), unarm = arm.clone().invert();
-  for (const [n, tri] of Object.entries(at)) {
-    const steel = n === '99', c = V(), core = V(), own = [...new Set(tri)]; for (const i of own) { c.add(p.fromArray(posed, i * 3)); core.add(p.fromArray(nor, i * 3)); } c.divideScalar(own.length);
-    let g, size = 0;
-    if (steel) { const a = [], b = []; for (const i of tri) { p.fromArray(posed, i * 3).sub(c).applyQuaternion(unarm); a.push(p.x, p.y, p.z); p.fromArray(nor, i * 3).applyQuaternion(unarm); b.push(p.x, p.y, p.z); } g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(a, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(b, 3)); }
-    else {
-      if (own.length < 5) continue;
-      const skip = Math.max(1, Math.floor(own.length / 60)), pts = own.filter((_, i) => i % skip === 0).map(i => V().fromArray(posed, i * 3).sub(c)); for (const q of pts) size += q.length() / pts.length;
-      core.normalize().multiplyScalar(-Math.max(0.07, size * 0.9)); const flat = V(vary(1), vary(1), vary(1)).multiplyScalar(size * 0.45); pts.push(core.clone().add(flat), core.clone().sub(flat));
-      try { g = new ConvexGeometry(pts); } catch { continue; }
-      const q = g.attributes.position, w = new Float32Array(q.count * 3), o = Math.random() * 3; for (let i = 0; i < w.length; i++) w[i] = q.array[i] * 0.75 + o; g.setAttribute('raw', new THREE.BufferAttribute(w, 3));
-    }
-    const m = new THREE.Mesh(g, steel ? IRON : RUBBLE[side]); m.userData.own = true; m.position.copy(c); if (steel) m.quaternion.copy(arm);
-    list.push([m, steel ? 0.03 : Math.max(0.03, size * 0.62), c.clone().sub(hub).multiplyScalar(1.5 * power).addScaledVector(dir, power * (0.7 + Math.random() * 1.5) * (0.5 + c.y)).add(V(vary(0.5), power * (0.4 + Math.random() * 1.4), vary(0.5))), V(vary(5), vary(5), vary(5)).multiplyScalar(power), steel]);
+async function fall(v, side, dir, how) { // son darbe: asker yıkılır, duman içinde kaybolur
+  const ram = v.userData.p.toLowerCase() === 'n', from = v.position.clone(); onFx('hit', side); slow = 200; shake = how ? 0.34 : 0.24; puff(from, 0.35, '#a3907a', 0.8, 4);
+  const limp = { chest: [-0.15, 0, 0.1], head: [-0.3, 0.3, 0], aR: [-0.5, 0, -1.1], fR: [-0.3, 0, 0], aL: [-0.4, 0, 1.1], fL: [-0.4, 0, 0] };
+  if (how && !ram) { drop(v, dir); run(430, u => v.position.copy(from).addScaledVector(dir, 0.22 * how * snap(u))); } // ağır darbe: sırtüstü savrulur
+  else {
+    await pose(v, { chest: [-0.35, 0.25, 0.1], head: [-0.35, 0, 0], aR: [-0.2, 0, -0.7], fR: [-0.4, 0, 0], aL: [-0.2, 0, 0.7], fL: [-0.4, 0, 0], root: [ram ? 0 : -0.08, 0, ram ? 0.12 : 0], shift: [0, -0.05] }, 170, snap); drop(v, dir);
+    if (!ram) { await pose(v, { chest: [0.3, 0, 0], head: [0.5, 0, 0], aR: [0.05, 0, -0.2], fR: [-0.25, 0, 0], aL: [0.05, 0, 0.2], fL: [-0.25, 0, 0], lR: [-0.35, 0, -0.1], sR: [1.75, 0, 0], lL: [-0.35, 0, 0.1], sL: [1.75, 0, 0], shift: [-0.2, 0] }, 300, heavy); onFx('thud'); shake = 0.12; await run(160); }
   }
-  for (const o of solid.slice(1)) { const m = new THREE.Mesh(o.geometry, o.material); o.getWorldPosition(m.position); o.getWorldQuaternion(m.quaternion); m.scale.copy(v.scale); list.push([m, 0.04, dir.clone().multiplyScalar(1.1 * power).add(V(0, 1.6, 0)), V(2, 3, 1), true]); }
-  whole.dispose(); free(v); onFx('crumble'); puff(hub, 0.75, side === 'w' ? '#4f4740' : '#bdb8ae', 0.45, 7); puff(hub, 0.8, '#8d8377', 0.05, 6); smoke(hub, side === 'w' ? '#7d756c' : '#b5b0a6'); tumble(list, 3000);
-}
-async function fall(v, side, dir, how) {
-  const ram = v.userData.p.toLowerCase() === 'n', own = v.userData.k[0]; onFx('hit', side); slow = 200; shake = 0.24; chips(v.position.clone().setY(0.95), dir, own, 20, 1.3);
-  if (how) { shatter(v, dir, how); shake = 0.34; await run(850); return; } // ağır darbe: olduğu yerde paramparça
-  await pose(v, { chest: [-0.35, 0.25, 0.1], head: [-0.35, 0, 0], aR: [-0.2, 0, -0.7], fR: [-0.4, 0, 0], aL: [-0.2, 0, 0.7], fL: [-0.4, 0, 0], root: [ram ? 0 : -0.08, 0, ram ? 0.12 : 0], shift: [0, -0.05] }, 170, snap);
-  if (!ram) { await pose(v, { chest: [0.3, 0, 0], head: [0.5, 0, 0], aR: [0.05, 0, -0.2], fR: [-0.25, 0, 0], aL: [0.05, 0, 0.2], fL: [-0.25, 0, 0], lR: [-0.35, 0, -0.1], sR: [1.75, 0, 0], lL: [-0.35, 0, 0.1], sL: [1.75, 0, 0], shift: [-0.2, 0] }, 300, heavy); onFx('thud'); shake = 0.12; chips(v.position.clone().setY(0.1), dir, own, 8, 0.5); await run(160); }
-  await pose(v, ram ? { root: [0, 0, 1.2], chest: [-0.3, 0, 0], aR: [-1, 0, -0.8], nk: [0.4, 0, 0], lR: [-0.7, 0, 0], sL: [0.8, 0, 0], shift: [0.1, 0] } : { root: [-1.15, 0, 0.15], chest: [-0.15, 0, 0.1], head: [-0.3, 0, 0], aR: [-0.7, 0, -0.6], aL: [-0.6, 0, 0.6], lR: [-0.3, 0, 0], sR: [1.4, 0, 0], lL: [-0.2, 0, 0], sL: [1.3, 0, 0], shift: [0, 0] }, 330, heavy);
-  shake = 0.2; shatter(v, dir, 0.55); await run(850);
+  await pose(v, ram ? { root: [0, 0, 1.4], chest: [-0.3, 0, 0], aR: [-1, 0, -0.8], nk: [0.4, 0, 0], lR: [-0.7, 0, 0], sR: [0.9, 0, 0], sL: [0.8, 0, 0], bL: [0.5, 0, 0], shift: [0.16, 0] } : { ...limp, root: [-1.48, 0, 0.1], lR: [-0.25, 0, -0.12], sR: [how ? 0.35 : 0.9, 0, 0], lL: [-0.1, 0, 0.16], sL: [0.2, 0, 0], shift: [0.07, 0] }, how ? 430 : 360, heavy);
+  onFx('thud'); shake = 0.26; const lie = v.position.clone(); if (!ram) lie.addScaledVector(dir, 0.5); puff(lie, 0.7, '#a3907a', 0.05, 7); await run(320);
+  smoke(lie, '#8d877e', 9); await run(380); await run(620, u => { v.position.y = (ram ? -1 : -0.55) * ease(u); }); free(v);
 }
 const GUARD = v => { const k = v.userData.p.toLowerCase(); return 'pr'.includes(k) ? { aL: [-1.35, -0.45, 0], fL: [-0.45, 0, 0], aR: [0.2, 0, -0.3], fR: [-1.5, 0, 0], chest: [0.12, -0.25, 0], lL: [-0.55, 0, 0.08], sL: [0.6, 0, 0], lR: [0.35, 0, -0.08], sR: [0.35, 0, 0], shift: [-0.04, 0] } : k === 'n' ? { aR: [-1.4, 0.5, 0], fR: [-0.6, 0, 0], nk: [0.25, 0, 0], chest: [-0.1, 0, 0] } : { aR: [-1.45, 0.75, 0], fR: [-0.55, 0, 0], wp: [0.25, 0.9, 0], aL: [-1.1, -0.6, 0], fL: [-0.9, 0, 0], chest: [-0.05, 0, 0], lL: [-0.45, 0, 0.08], sL: [0.45, 0, 0], lR: [0.35, 0, -0.08], sR: [0.3, 0, 0], shift: [-0.03, 0] }; };
 const LUNGE = { lL: [-0.75, 0, 0.05], sL: [0.65, 0, 0], lR: [0.6, 0, -0.05], sR: [0.2, 0, 0] }, BRACE = { lL: [-0.3, 0, 0.08], sL: [0.35, 0, 0], lR: [0.3, 0, -0.08], sR: [0.35, 0, 0] };
@@ -474,31 +447,30 @@ const BLOW = { // [hazırlık, vuruş]
 };
 const HIGH = 0.95, armsOnly = o => ({ aR: o.aR, fR: o.fR, wp: o.wp, chest: o.chest, ...(o.aL && { aL: o.aL, fL: o.fL }) });
 async function blow(g, v, kind, dir, lethal) {
-  const rider = g.userData.p.toLowerCase() === 'n', [ready, hit] = rider ? BLOW[kind].map(armsOnly) : BLOW[kind], big = 'rb'.includes(g.userData.p.toLowerCase());
+  const rider = g.userData.p.toLowerCase() === 'n', [ready, hit] = rider ? BLOW[kind].map(armsOnly) : BLOW[kind], big = 'b'.includes(g.userData.p.toLowerCase());
   await pose(g, ready, big ? 400 : lethal ? 320 : 210); onFx('swing');
   await pose(g, hit, big ? 160 : 120, heavy); clash(v.position.clone().addScaledVector(dir, lethal ? 0 : -0.3).setY(HIGH), dir, lethal ? 12 : 26);
   if (lethal) return;
-  chips(v.position.clone().addScaledVector(dir, -0.2).setY(0.85), dir.clone().negate(), v.userData.k[0], 7, 0.5);
   const from = v.position.clone(); await run(150, u => v.position.copy(from).addScaledVector(dir, (big ? 0.13 : 0.07) * snap(u))); // darbeyle geri kayar
 }
 async function shove(g, v, dir) { // omuz darbesi: rakibin savunmasını açar
   await pose(g, { ...BRACE, aL: [-1.1, -0.7, 0], fL: [-1.5, 0, 0], aR: [0.5, 0, -0.3], fR: [-1.1, 0, 0], chest: [0.1, -0.5, 0] }, 170);
   const a = g.position.clone(), b = v.position.clone(); pose(g, { ...LUNGE, aL: [-1.4, -0.5, 0], fL: [-0.9, 0, 0], aR: [0.4, 0, -0.3], fR: [-1.2, 0, 0], chest: [0.3, 0.45, 0], shift: [-0.06, 0.12] }, 120, heavy);
-  await run(120, u => g.position.copy(a).addScaledVector(dir, 0.14 * u)); onFx('thud'); shake = 0.14; chips(b.clone().setY(0.8), dir, v.userData.k[0], 9, 0.8); puff(b, 0.3, '#a3907a', 0.7, 2);
+  await run(120, u => g.position.copy(a).addScaledVector(dir, 0.14 * u)); onFx('thud'); shake = 0.14; puff(b, 0.3, '#a3907a', 0.7, 2);
   pose(v, { chest: [-0.45, 0.2, 0], head: [-0.2, 0, 0], aR: [-0.5, 0, -0.9], aL: [-0.5, 0, 0.9], lR: [0.5, 0, 0], sR: [0.3, 0, 0], lL: [-0.3, 0, 0] }, 170, snap);
   await run(190, u => v.position.copy(b).addScaledVector(dir, 0.16 * snap(u)));
 }
 // Her taşın dövüşü: G saldıran vurur, C savunan karşılık verir, O omuz atar, son vuruş öldürür
-const SCRIPT = { p: ['Gthrust', 'Cslash', 'Gthrust'], P: ['Gslash', 'Cthrust', 'Gthrust'], r: ['Gcleave', 'Cslash', 'Gcleave'], b: ['Gslash', 'Cslash', 'Gback', 'Gcleave'], q: ['Gslash', 'Gback', 'Cslash', 'Gslash', 'Gthrust'], k: ['Gslash', 'Cslash', 'O', 'Gcleave'] };
+const SCRIPT = { p: ['Gslash', 'Cthrust', 'Gthrust'], r: ['Gthrust', 'Cslash', 'O', 'Gthrust'], b: ['Gslash', 'Cslash', 'Gback', 'Gcleave'], q: ['Gslash', 'Gback', 'Cslash', 'Gslash', 'Gthrust'], k: ['Gslash', 'Cslash', 'O', 'Gcleave'] };
 async function duel(g, v, side, kind, foe, dir) {
-  if (kind === 'n') { // atlı şövalye: geri çekilir, dörtnala mızrak hücumu
+  if (kind === 'n') { // atlı asker: geri çekilir, dörtnala mızrak hücumu
     const start = g.position.clone(); onFx('snort'); await Promise.all([pose(g, { nk: [0.55, 0, 0], chest: [0.2, 0, 0], aR: [0.5, 0, -0.2], fR: [-1.7, 0, 0], wp: [1.2, 0, 0], lR: [-0.9, 0, 0], sR: [1.2, 0, 0] }, 420), run(420, u => g.position.copy(start).addScaledVector(dir, -0.25 * ease(u))), pose(v, GUARD(v), 350)]);
     const from = g.position.clone(), to = foe.clone().addScaledVector(dir, -0.72); pose(g, { nk: [0.75, 0, 0], chest: [0.3, 0, 0], aR: [-1.0, 0, 0], fR: [-0.2, 0, 0], wp: [1.2, 0, 0], lR: [-0.8, 0, 0], sR: [0.5, 0, 0], lL: [-0.6, 0, 0], sL: [0.4, 0, 0], bR: [0.8, 0, 0], bL: [0.65, 0, 0] }, 260);
     onFx('heavy'); await run(300, u => { g.position.lerpVectors(from, to, heavy(u)); }); clash(foe.clone().setY(0.8), dir, 34); await fall(v, side, dir, 1.5); return;
   }
   const back = dir.clone().negate(), gap = { p: 1.12, k: 1.08, r: 1.08, b: 1.1, q: 1.05 }[kind];
   await walk(g, foe.clone().addScaledVector(dir, -gap)); await pose(v, GUARD(v), 170);
-  const plan = SCRIPT[g.userData.k === 'bp' ? 'P' : kind];
+  const plan = SCRIPT[kind];
   for (const [i, step] of plan.entries()) {
     const last = i === plan.length - 1, hit = step.slice(1);
     if (step[0] === 'O') await shove(g, v, dir);
@@ -695,4 +667,3 @@ addEventListener('resize', resize);
 resize();
 document.getElementById('load')?.remove();
 requestAnimationFrame(frame);
-
